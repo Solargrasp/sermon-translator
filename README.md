@@ -27,7 +27,7 @@ mic / soundboard ─► VAD chunker ─► Whisper (Korean text) ─► translat
 
 * **Chunking** (`segmenter.py`): A chunk ends at a natural pause. Once a chunk is longer than about 4 s, a shorter pause is enough to end it, and there is a hard cut at 7 s. This keeps captions flowing even though Korean puts the verb at the end of the sentence.
 * **Whisper hallucination filter** (`filters.py`): Drops YouTube-style phantom phrases such as 시청해주셔서 감사합니다, repeated-word loops, and filler sounds.
-* **Glossary** (`Glossary` tab): Steers Whisper's spelling and fixes how terms are translated (목사님 → Pastor, 권사님 → Kwonsa, …). Add your church's name, the pastors' names and your ministries.
+* **Glossary** (`Glossary` tab → **Open glossary editor**): a table of Korean → English (→ Japanese) terms that steers Whisper's spelling and how terms are translated (목사님 → Pastor, 권사님 → Kwonsa, …). Add your church's name, the pastors' names and your ministries. Tick **Exact** on a row to force that exact output every time: the term is swapped for a placeholder before translation and replaced with your text afterwards, so the AI cannot reword it. The editor checks for missing or duplicate terms, has search, and an "Edit as text" mode (`Korean = English = Japanese`, `!` prefix for exact).
 * **Transcripts**: Each service is saved as Markdown in `Documents/SermonTranslator/`.
 
 ## Two screens: laptop + projector

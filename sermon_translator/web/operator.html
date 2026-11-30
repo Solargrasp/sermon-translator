@@ -166,17 +166,64 @@
       <!-- Glossary -->
       <div class="tab" id="tab-glossary" hidden>
         <h3>Glossary</h3>
-        <div class="hint">One term per line: <code>Korean = English = Japanese</code>. Add your church's name, pastor names, ministries and recurring terms.</div>
-        <textarea id="glossaryText" spellcheck="false"></textarea>
-        <div class="row" style="margin-top:8px">
-          <button class="primary" id="saveGlossary">Save</button>
-          <button id="resetGlossary">Reset to defaults</button>
-          <span class="hint" id="glossaryMsg"></span>
+        <div class="hint">Terms that should always be heard and translated the same way: your church's name, pastors' names, ministries, recurring phrases.</div>
+        <div class="gloss-summary" id="glossSummary" aria-live="polite"></div>
+        <button class="primary" id="openGlossary" style="width:100%;margin-top:10px">Open glossary editor</button>
+        <div class="hint" style="margin-top:12px">
+          <b>Exact</b> terms are always output with exactly your spelling. Other terms are strong
+          suggestions the translator follows. Changes apply the next time you press Start.
         </div>
       </div>
     </aside>
   </main>
 </div>
+<dialog id="glossaryDialog" class="gloss-dialog" aria-labelledby="glossTitle" aria-describedby="glossDesc">
+  <form method="dialog" class="gloss-frame" id="glossForm">
+    <div class="gloss-head">
+      <div>
+        <h2 id="glossTitle">Glossary</h2>
+        <p id="glossDesc">Each row tells the app how to translate a Korean term. Tick <b>Exact</b> to force that exact spelling every time.
+          Terms near the top are also used as spelling hints for speech recognition, so keep your most important names first.</p>
+      </div>
+      <div class="gloss-tools">
+        <label class="visually-hidden" for="glossSearch">Search terms</label>
+        <input type="search" id="glossSearch" placeholder="Search terms…" autocomplete="off">
+        <button type="button" class="primary" id="glossAdd">+ Add term</button>
+      </div>
+    </div>
+
+    <div class="gloss-body" id="glossTableWrap">
+      <table class="gloss-table">
+        <caption class="visually-hidden">Glossary terms</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="c-num">#</th>
+            <th scope="col">Korean <span class="th-note">(what the pastor says)</span></th>
+            <th scope="col">English</th>
+            <th scope="col">Japanese <span class="th-note">(optional)</span></th>
+            <th scope="col" class="c-exact"><abbr title="Always output exactly this text">Exact</abbr></th>
+            <th scope="col" class="c-del"><span class="visually-hidden">Delete</span></th>
+          </tr>
+        </thead>
+        <tbody id="glossRows"></tbody>
+      </table>
+      <div class="gloss-empty" id="glossEmpty" hidden>No terms match your search.</div>
+    </div>
+    <div class="gloss-body" id="glossTextWrap" hidden>
+      <label for="glossText" class="hint">One term per line: <code>Korean = English = Japanese</code>. Start a line with <code>!</code> for an exact replacement. Lines starting with <code>#</code> are notes.</label>
+      <textarea id="glossText" spellcheck="false"></textarea>
+    </div>
+
+    <div class="gloss-foot">
+      <div class="gloss-status" id="glossStatus" role="status" aria-live="polite"></div>
+      <button type="button" id="glossMode">Edit as text</button>
+      <button type="button" id="glossReset">Reset to defaults</button>
+      <button type="button" id="glossCancel">Cancel</button>
+      <button type="button" class="primary" id="glossSave">Save</button>
+    </div>
+  </form>
+</dialog>
 <script type="module" src="/static/operator.js"></script>
+<script type="module" src="/static/glossary.js"></script>
 </body>
 </html>

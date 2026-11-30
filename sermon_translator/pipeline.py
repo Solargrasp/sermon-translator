@@ -20,6 +20,7 @@ from .asr import create_asr
 from .config import Settings
 from .filters import clean
 from .mt import create_translator
+from .mt.protect import translate as translate_with_glossary
 from .segmenter import Segment, Segmenter
 
 log = logging.getLogger(__name__)
@@ -233,7 +234,7 @@ class Pipeline:
         t0 = time.monotonic()
         engine = self._translator
         try:
-            out = engine.translate(item["text"], context, lang, self._glossary)
+            out = translate_with_glossary(engine, item["text"], context, lang, self._glossary)
         except Exception as e:
             log.warning("Primary translator failed: %s", e)
             if self._fallback is None:
@@ -242,7 +243,7 @@ class Pipeline:
             engine = self._fallback
             self.emit({"type": "warning", "message": "Cloud translation unavailable, using local translator for this line."})
             try:
-                out = engine.translate(item["text"], context, lang, self._glossary)
+                out = translate_with_glossary(engine, item["text"], context, lang, self._glossary)
             except Exception as e2:
                 self.emit({"type": "warning", "message": f"Translation error: {e2}"})
                 return

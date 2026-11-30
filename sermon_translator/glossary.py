@@ -3,7 +3,12 @@
 File format (one entry per line, editable in the app):
 
     Korean = English = Japanese
+    ! Korean = English = Japanese     <- leading "!" = exact replacement
     # comments start with '#'; the Japanese column is optional
+
+Normal entries are instructions to the translator. Exact entries are
+swapped for placeholders before translation and replaced with the given
+text afterwards, so the output always uses that exact spelling.
 """
 from __future__ import annotations
 
@@ -18,6 +23,8 @@ DEFAULT_GLOSSARY_TEXT = """\
 # Korean = English = Japanese
 # Edit freely. These terms are given to Whisper (so it spells them right)
 # and to the translator (so it translates them consistently).
+# Start a line with "!" to force an exact replacement, e.g.
+# ! 새생명교회 = New Life Church
 하나님 = God = 神様
 하느님 = God = 神様
 주님 = the Lord = 主
@@ -62,6 +69,7 @@ class Entry:
     ko: str
     en: str
     ja: str = ""
+    exact: bool = False
 
     def target(self, lang: str) -> str:
         return {"en": self.en, "ja": self.ja}.get(lang, "")
@@ -73,11 +81,32 @@ def parse(text: str) -> list[Entry]:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
+        exact = line.startswith("!")
+        if exact:
+            line = line[1:].strip()
         parts = [p.strip() for p in line.split("=")]
         if len(parts) < 2 or not parts[0] or not parts[1]:
             continue
-        entries.append(Entry(ko=parts[0], en=parts[1], ja=parts[2] if len(parts) > 2 else ""))
+        entries.append(Entry(ko=parts[0], en=parts[1], ja=parts[2] if len(parts) > 2 else "", exact=exact))
     return entries
+
+
+_HEADER = """\
+# Korean = English = Japanese   (Japanese optional)
+# A leading "!" means exact replacement: always output exactly this text.
+"""
+
+
+def serialize(entries: list[Entry]) -> str:
+    """Turn entries (e.g. from the table editor) back into the glossary file format."""
+    lines = [_HEADER.rstrip("\n")]
+    for e in entries:
+        ko, en, ja = (" ".join(x.replace("=", " ").split()) for x in (e.ko, e.en, e.ja))
+        if not ko or not en:
+            continue
+        line = f"{ko} = {en}" + (f" = {ja}" if ja else "")
+        lines.append(("! " if e.exact else "") + line)
+    return "\n".join(lines) + "\n"
 
 
 def load_text(path: Path = GLOSSARY_FILE) -> str:

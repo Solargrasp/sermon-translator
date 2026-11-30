@@ -23,6 +23,10 @@ the verb last, so the end of a sentence may arrive in the next chunk. Translate 
 it reads naturally after the previous captions, without inventing words the pastor has not said yet.
 - Speech recognition makes mistakes, especially with names, Bible books and homophones. Use the \
 context to infer what the pastor most likely said, and translate that.
+- Placeholders like [[1]] stand for names and terms that are inserted automatically after you \
+translate. Copy every placeholder into your translation exactly as written, once each, where that \
+term belongs in the {lang} sentence. Never translate, explain or drop a placeholder. Translate the \
+Korean particles attached to it as usual (e.g. "[[1]]에서" → "at [[1]]").
 
 Style:
 - Warm, reverent, natural spoken {lang}, as a skilled church interpreter would say it. Keep the \

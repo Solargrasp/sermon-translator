@@ -259,21 +259,30 @@ def create_app(controller: Controller) -> FastAPI:
                 keys.set_key(name, value)
         return {name: keys.has_key(name) for name in keys.ENV_VARS}
 
+    def glossary_payload(text: str) -> dict:
+        return {"text": text, "entries": [vars(e) for e in glossary.parse(text)]}
+
     @app.get("/api/glossary")
     def get_glossary():
-        return {"text": glossary.load_text()}
+        return glossary_payload(glossary.load_text())
 
     @app.post("/api/glossary")
     def post_glossary(data: dict):
-        text = data.get("text", "")
-        entries = glossary.parse(text)
+        # Accepts rows from the table editor ("entries") or raw text ("text").
+        if "entries" in data:
+            rows = [glossary.Entry(ko=str(r.get("ko", "")), en=str(r.get("en", "")),
+                                   ja=str(r.get("ja", "") or ""), exact=bool(r.get("exact")))
+                    for r in data["entries"]]
+            text = glossary.serialize(rows)
+        else:
+            text = data.get("text", "")
         glossary.save_text(text)
-        return {"entries": len(entries)}
+        return glossary_payload(text)
 
     @app.post("/api/glossary/reset")
     def reset_glossary():
         glossary.save_text(glossary.DEFAULT_GLOSSARY_TEXT)
-        return {"text": glossary.DEFAULT_GLOSSARY_TEXT}
+        return glossary_payload(glossary.DEFAULT_GLOSSARY_TEXT)
 
     @app.post("/api/start")
     def start(data: dict | None = None):
@@ -298,7 +307,9 @@ def create_app(controller: Controller) -> FastAPI:
             t = create_translator(kind, controller.settings)
             t.check()
             t0 = time.monotonic()
-            out = t.translate(text, [], lang, glossary.load())
+            from .mt.protect import translate as translate_with_glossary
+
+            out = translate_with_glossary(t, text, [], lang, glossary.load())
             return {"ok": True, "text": out, "engine": t.name, "ms": int((time.monotonic() - t0) * 1000)}
         except Exception as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=200)

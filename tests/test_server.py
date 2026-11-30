@@ -42,7 +42,7 @@ def test_settings_glossary_and_lock_while_running():
     client, controller = make_client()
     with client:
         assert client.post("/api/settings", json={"mode": "local"}).json()["settings"]["mode"] == "local"
-        assert client.post("/api/glossary", json={"text": "교회 = church\n"}).json()["entries"] == 1
+        assert len(client.post("/api/glossary", json={"text": "교회 = church\n"}).json()["entries"]) == 1
         assert client.get("/api/glossary").json()["text"] == "교회 = church\n"
         controller.pipeline.state = "running"
         assert client.post("/api/settings", json={"mode": "cloud"}).status_code == 409

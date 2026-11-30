@@ -152,17 +152,6 @@ $("saveKeys").addEventListener("click", async () => {
   await refresh();
 });
 
-async function loadGlossary() { $("glossaryText").value = (await api("/api/glossary")).text; }
-$("saveGlossary").addEventListener("click", async () => {
-  const r = await api("/api/glossary", { text: $("glossaryText").value });
-  $("glossaryMsg").textContent = `Saved ${r.entries} terms ✓ (applies on next Start)`;
-  setTimeout(() => ($("glossaryMsg").textContent = ""), 4000);
-});
-$("resetGlossary").addEventListener("click", async () => {
-  if (!confirm("Replace the glossary with the default list?")) return;
-  $("glossaryText").value = (await api("/api/glossary/reset", {})).text;
-});
-
 // ---------- audience screen ----------
 let display = {};
 let presenter = { desktop: false, open: false, screens: 0 };
@@ -207,7 +196,8 @@ $("presentBtn").addEventListener("click", async () => {
 });
 $("blankBtn").addEventListener("click", () => setDisplay({ blank: !display.blank }));
 document.addEventListener("keydown", (e) => {
-  if (e.key.toLowerCase() === "b" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+  if (e.key.toLowerCase() === "b" && !document.querySelector("dialog[open]")
+      && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
     setDisplay({ blank: !display.blank });
   }
 });
@@ -250,4 +240,3 @@ connectFeed((ev) => {
 });
 
 refresh();
-loadGlossary();
