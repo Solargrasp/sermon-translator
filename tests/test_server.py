@@ -53,10 +53,12 @@ def test_websocket_receives_live_and_history():
     with client:
         with client.websocket_connect("/ws") as ws:
             assert json.loads(ws.receive_text())["type"] == "status"
+            assert json.loads(ws.receive_text())["type"] == "display"
             client.post("/api/start", json={})
             types = [json.loads(ws.receive_text())["type"] for _ in range(3)]
             assert types == ["status", "source", "translation"]
         # late joiner (e.g. a phone opening the page mid-sermon) gets the history
         with client.websocket_connect("/ws") as ws2:
-            msgs = [json.loads(ws2.receive_text()) for _ in range(3)]
-            assert msgs[2]["text"] == "Amen"
+            msgs = [json.loads(ws2.receive_text()) for _ in range(4)]
+            assert [m["type"] for m in msgs] == ["status", "display", "source", "translation"]
+            assert msgs[3]["text"] == "Amen"

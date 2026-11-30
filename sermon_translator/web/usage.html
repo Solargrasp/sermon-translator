@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usage & costs — Sermon Translator</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  body.usage { max-width: 1100px; margin: 0 auto; padding: 28px 24px 60px; }
+  .usage h1 { font-size: 22px; margin: 0 0 4px; }
+  .usage .sub { color: var(--muted); font-size: 13px; margin-bottom: 22px; }
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 26px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card .k { font-size: 12px; color: var(--muted); }
+  .card .v { font-size: 26px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .card .n { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.num, th.num { text-align: right; }
+  .tablewrap { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; margin-bottom: 26px; }
+  .muted { color: var(--muted); }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; }
+  .toolbar h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0; }
+  @media (max-width: 760px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body class="usage">
+  <h1>Usage &amp; costs</h1>
+  <div class="sub" id="sub">Estimated from list prices. Your Anthropic Console bill is the final word.</div>
+
+  <div class="cards">
+    <div class="card"><div class="k">Services recorded</div><div class="v" id="cSessions">–</div><div class="n" id="cHours"></div></div>
+    <div class="card"><div class="k">Total estimated cost</div><div class="v" id="cTotal">–</div><div class="n">all recorded services</div></div>
+    <div class="card"><div class="k">Average per service</div><div class="v" id="cAvg">–</div><div class="n" id="cAvgNote"></div></div>
+    <div class="card"><div class="k">Cost per hour of preaching</div><div class="v" id="cHour">–</div><div class="n">use this to compare models</div></div>
+  </div>
+
+  <div class="toolbar"><h2>By translation model</h2></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Model</th><th class="num">Services</th><th class="num">Requests</th><th class="num">Input tokens</th><th class="num">Cached reads</th><th class="num">Output tokens</th><th class="num">Est. cost</th><th class="num">Per hour</th></tr></thead>
+      <tbody id="models"></tbody>
+    </table>
+  </div>
+
+  <div class="toolbar"><h2>Services</h2><button id="csv">Export CSV</button></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Date</th><th>Length</th><th>Mode</th><th>Translation</th><th class="num">Lines</th><th class="num">Tokens in / out</th><th class="num">Est. cost</th><th class="num">Per hour</th></tr></thead>
+      <tbody id="sessions"></tbody>
+    </table>
+  </div>
+  <div class="hint">Local translation (Ollama) and local speech recognition cost nothing per use, so Full Local services show $0. Output tokens include the model's internal reasoning, which is billed as output.</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const money = (v) => v == null ? "?" : v < 0.01 && v > 0 ? "<$0.01" : "$" + v.toFixed(2);
+const num = (v) => (v || 0).toLocaleString();
+const dur = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`; };
+const MODE = { hybrid: "Hybrid", local: "Full Local", cloud: "Full Cloud" };
+function td(text, cls) { const e = document.createElement("td"); e.textContent = text; if (cls) e.className = cls; return e; }
+
+let data;
+async function load() {
+  data = await (await fetch("/api/usage")).json();
+  const t = data.totals;
+  $("sub").textContent = `Estimated from list prices as of ${data.prices_as_of}. Your Anthropic Console bill is the final word.`;
+  $("cSessions").textContent = t.sessions;
+  $("cHours").textContent = `${t.hours.toFixed(1)} hours of translation`;
+  $("cTotal").textContent = money(t.cost);
+  $("cAvg").textContent = money(t.avg_per_session);
+  $("cAvgNote").textContent = t.sessions ? `over ${t.sessions} service${t.sessions > 1 ? "s" : ""}` : "no services yet";
+  $("cHour").textContent = money(t.per_hour);
+
+  const mb = $("models");
+  mb.replaceChildren();
+  const models = Object.entries(data.by_model);
+  if (!models.length) mb.append(Object.assign(document.createElement("tr"), { innerHTML: '<td colspan="8" class="muted">No cloud translation used yet.</td>' }));
+  for (const [model, m] of models) {
+    const tr = document.createElement("tr");
+    tr.append(td(model), td(m.sessions, "num"), td(num(m.calls), "num"), td(num(m.input + m.cache_write), "num"),
+              td(num(m.cache_read), "num"), td(num(m.output), "num"), td(money(m.cost), "num"),
+              td(m.hours ? money(m.cost / m.hours) : "–", "num"));
+    mb.append(tr);
+  }
+
+  const sb = $("sessions");
+  sb.replaceChildren();
+  if (!data.sessions.length) sb.append(Object.assign(document.createElement("tr"), { innerHTML: '<td colspan="8" class="muted">Nothing recorded yet. Usage is saved when a service is stopped.</td>' }));
+  for (const s of data.sessions) {
+    const tin = Object.values(s.claude).reduce((a, m) => a + m.input + m.cache_write + m.cache_read, 0);
+    const tout = Object.values(s.claude).reduce((a, m) => a + m.output, 0);
+    const models = Object.keys(s.claude).join(", ") || (s.mode === "local" ? "Ollama (local)" : "–");
+    const tr = document.createElement("tr");
+    const d = new Date(s.started);
+    tr.append(
+      td(d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" }) + " " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })),
+      td(dur(s.duration_s)),
+      td(MODE[s.mode] || s.mode),
+      td(models + (s.fallback_lines ? ` (+${s.fallback_lines} offline)` : "")),
+      td(num(s.lines), "num"),
+      td(`${num(tin)} / ${num(tout)}`, "num"),
+      td(money(s.cost) + (s.unpriced.length ? " *" : ""), "num"),
+      td(s.duration_s ? money(s.cost / (s.duration_s / 3600)) : "–", "num"),
+    );
+    sb.append(tr);
+  }
+}
+
+$("csv").addEventListener("click", () => {
+  const rows = [["started", "ended", "minutes", "mode", "models", "lines", "fallback_lines", "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "cloud_asr_minutes", "estimated_cost_usd"]];
+  for (const s of data.sessions) {
+    const sum = (k) => Object.values(s.claude).reduce((a, m) => a + m[k], 0);
+    const asrMin = Object.values(s.cloud_asr).reduce((a, x) => a + x, 0) / 60;
+    rows.push([s.started, s.ended, (s.duration_s / 60).toFixed(1), s.mode, Object.keys(s.claude).join(" "), s.lines, s.fallback_lines,
+               sum("input"), sum("cache_read"), sum("cache_write"), sum("output"), asrMin.toFixed(1), s.cost.toFixed(4)]);
+  }
+  const blob = new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "sermon-translator-usage.csv" });
+  a.click();
+});
+load();
+</script>
+</body>
+</html>

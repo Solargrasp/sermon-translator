@@ -51,6 +51,8 @@ async function refresh() {
   }
   $("viewerUrl").textContent = state.viewer_url;
   $("overlayUrl").textContent = state.viewer_url.replace("/view", "/overlay");
+  renderDisplay(state.display);
+  renderPresenter(state.presenter);
   $("transcriptDir").textContent = s.save_transcripts ? `Saved to ${state.transcript_dir}` : "Transcript saving is off.";
   renderStatus(state.status);
 }
@@ -66,6 +68,7 @@ function renderStatus(st) {
   btn.textContent = active ? "Stop" : "Start";
   btn.className = active ? "danger" : "primary";
   document.querySelectorAll("#modes button").forEach((b) => (b.disabled = active));
+  $("usageSection").hidden = active;  // cost info is for after the service, not during it
   const e = st.engines || {};
   $("asrEngine").textContent = e.asr || "–";
   $("mtEngine").textContent = e.mt || "–";
@@ -160,12 +163,78 @@ $("resetGlossary").addEventListener("click", async () => {
   $("glossaryText").value = (await api("/api/glossary/reset", {})).text;
 });
 
+// ---------- audience screen ----------
+let display = {};
+let presenter = { desktop: false, open: false, screens: 0 };
+let browserAudience = null;  // fallback window when running in a browser instead of the app
+
+function renderDisplay(d) {
+  if (!d) return;
+  display = d;
+  document.querySelectorAll("#linesSeg button").forEach((b) => b.classList.toggle("active", Number(b.dataset.v) === d.lines));
+  document.querySelectorAll("#sizeSeg button").forEach((b) => b.classList.toggle("active", b.dataset.v === d.size));
+  $("showKorean").checked = d.show_korean;
+  $("showQr").checked = d.show_qr;
+  $("blankBtn").classList.toggle("blank-on", d.blank);
+  $("blankBtn").textContent = d.blank ? "Blanked" : "Blank";
+  $("preview").classList.toggle("blanked", d.blank);
+}
+
+function renderPresenter(p) {
+  if (p) presenter = p;
+  const open = presenter.open || (browserAudience && !browserAudience.closed);
+  $("presentBtn").classList.toggle("on", !!open);
+  $("presentBtn").textContent = open ? "Audience screen: On" : "Audience screen";
+  let hint;
+  if (!presenter.desktop) hint = "Running in a browser: the audience screen opens as a new window — drag it to the projector and press F11.";
+  else if (presenter.screens > 1) hint = `${presenter.screens} screens detected. The audience screen opens full-screen on the projector. Press Esc on it to close.`;
+  else hint = "Only one screen detected. Press Windows + P and choose “Extend” (Mac: System Settings → Displays → Extended), then open the audience screen.";
+  $("presentHint").textContent = hint;
+}
+
+async function setDisplay(change) {
+  renderDisplay(await api("/api/display", change));
+}
+
+$("presentBtn").addEventListener("click", async () => {
+  if (!presenter.desktop) {
+    if (browserAudience && !browserAudience.closed) { browserAudience.close(); browserAudience = null; }
+    else browserAudience = window.open("/present", "audience", "popup,width=960,height=540");
+    renderPresenter();
+    return;
+  }
+  renderPresenter(await api("/api/presenter", { open: !presenter.open }));
+});
+$("blankBtn").addEventListener("click", () => setDisplay({ blank: !display.blank }));
+document.addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() === "b" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+    setDisplay({ blank: !display.blank });
+  }
+});
+$("linesSeg").addEventListener("click", (e) => e.target.dataset.v && setDisplay({ lines: Number(e.target.dataset.v) }));
+$("sizeSeg").addEventListener("click", (e) => e.target.dataset.v && setDisplay({ size: e.target.dataset.v }));
+$("showKorean").addEventListener("change", (e) => setDisplay({ show_korean: e.target.checked }));
+$("showQr").addEventListener("change", (e) => setDisplay({ show_qr: e.target.checked }));
+
+// Scale the 1920x1080 audience page down to fit the preview box.
+function fitPreview() {
+  const box = $("preview");
+  box.querySelector("iframe").style.transform = `scale(${box.clientWidth / 1920})`;
+}
+new ResizeObserver(fitPreview).observe($("preview"));
+// Keep the button state right if the audience window is closed some other way (e.g. Esc).
+setInterval(async () => {
+  if (presenter.desktop) renderPresenter(await api("/api/presenter"));
+  else renderPresenter();
+}, 3000);
+
 // ---------- live feed ----------
 connectFeed((ev) => {
   switch (ev.type) {
     case "status": renderStatus(ev); if (ev.state === "error") addWarning(ev.message); break;
     case "level": $("level").style.width = Math.min(100, Math.sqrt(ev.rms) * 220) + "%"; break;
     case "warning": addWarning(ev.message); break;
+    case "display": renderDisplay(ev); break;
     case "source":
     case "translation":
       $("empty").hidden = true;

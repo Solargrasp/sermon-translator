@@ -2,7 +2,7 @@
 
 Semi-live Korean → English translation of sermons, with captions in a desktop window, on congregants' phones, and on a projector or OBS stream. The target is 3–5 seconds behind the speaker.
 
-![Operator window (sample captions)](docs/operator.png)
+![Laptop and projector screens (sample captions)](docs/screens/two-screens.png)
 
 ## Modes
 
@@ -29,6 +29,25 @@ mic / soundboard ─► VAD chunker ─► Whisper (Korean text) ─► translat
 * **Whisper hallucination filter** (`filters.py`): Drops YouTube-style phantom phrases such as 시청해주셔서 감사합니다, repeated-word loops, and filler sounds.
 * **Glossary** (`Glossary` tab): Steers Whisper's spelling and fixes how terms are translated (목사님 → Pastor, 권사님 → Kwonsa, …). Add your church's name, the pastors' names and your ministries.
 * **Transcripts**: Each service is saved as Markdown in `Documents/SermonTranslator/`.
+
+## Two screens: laptop + projector
+
+Press **Windows + P → Extend** (Mac: System Settings → Displays → use as *Extended display*), then click **Audience screen** in the app. The projector shows clean, large captions; the laptop keeps all the controls.
+
+| Laptop (operator) | Projector (congregation) |
+|---|---|
+| Live Korean + English, timing, settings | English captions only, newest line in white |
+| Small live preview of the projector | Before the service: a big QR code for phones |
+| **Blank** button (or press **B**): hides captions for prayer, announcements, music | Captions dim automatically after 20 s of silence |
+| Lines on screen (1–4), text size (S–XL), show Korean, corner QR | Press **Esc** on it to close |
+
+If only one screen is detected (or the screens are set to *Duplicate*), the audience screen opens as a normal window. Screenshots: [`docs/screens/`](docs/screens).
+
+## Usage & costs
+
+Every service records how many tokens and cloud-speech minutes it used. To see it, open **Settings → Usage & costs** while no service is running. It opens in your web browser and shows cost per service, cost per hour, and a breakdown by translation model, with a CSV export. Cost information never appears on the live screens or phones. Figures are estimates from list prices; your Anthropic Console bill is the final word.
+
+![Usage page (sample data)](docs/screens/usage.png)
 
 ## Hardware guide (local Whisper)
 

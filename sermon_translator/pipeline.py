@@ -92,6 +92,8 @@ class Pipeline:
             status("Connecting translator…")
             self._translator = self._mt_factory(s.mt_backend, s)
             self._translator.check()
+            if hasattr(self._translator, "on_usage"):
+                self._translator.on_usage = self.emit
             if hasattr(self._translator, "warm_up"):
                 status("Loading local translation model…")
                 self._translator.warm_up()
@@ -101,6 +103,8 @@ class Pipeline:
                 try:
                     fb = self._mt_factory("ollama", s)
                     fb.check()
+                    if hasattr(fb, "on_usage"):
+                        fb.on_usage = self.emit
                     self._fallback = fb
                 except Exception:
                     log.info("No local fallback translator available")
@@ -200,6 +204,9 @@ class Pipeline:
                 self.emit({"type": "warning", "message": f"Speech recognition error: {e}"})
                 continue
             asr_ms = int((time.monotonic() - t0) * 1000)
+            if getattr(self._asr, "cloud", False):
+                self.emit({"type": "usage", "kind": "cloud_asr", "model": self._asr.model,
+                           "seconds": seg.duration})
             text = clean(result, previous)
             if not text:
                 continue
@@ -248,6 +255,7 @@ class Pipeline:
             "source": item["text"], "ts": time.time(),
             "latency": round(time.monotonic() - item["end_time"], 2),
             "asr_ms": item["asr_ms"], "mt_ms": mt_ms, "engine": engine.name,
+            "fallback": engine is self._fallback,
         })
 
 

@@ -22,6 +22,7 @@ class ClaudeTranslator:
         self.effort = effort
         self.name = f"Claude ({model})"
         self._client: anthropic.Anthropic | None = None
+        self.on_usage = None  # callback(event) for the usage/cost meter
 
     def _get_client(self) -> anthropic.Anthropic:
         if self._client is None:
@@ -55,6 +56,14 @@ class ClaudeTranslator:
             messages=[{"role": "user", "content": user_message(text, context, target_lang)}],
             **kwargs,
         )
+        if self.on_usage is not None:
+            u = response.usage
+            self.on_usage({
+                "type": "usage", "kind": "claude", "model": response.model,
+                "input": u.input_tokens, "output": u.output_tokens,
+                "cache_write": getattr(u, "cache_creation_input_tokens", 0) or 0,
+                "cache_read": getattr(u, "cache_read_input_tokens", 0) or 0,
+            })
         if response.stop_reason == "refusal":
             log.warning("Translation declined for chunk: %r", text)
             return ""

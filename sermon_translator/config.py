@@ -64,6 +64,12 @@ class Settings:
     lan_access: bool = True  # let phones on the same Wi-Fi open the viewer page
     save_transcripts: bool = True
 
+    # Audience screen (projector)
+    present_lines: int = 2           # caption lines shown at once
+    present_size: str = "M"          # S, M, L, XL
+    present_show_korean: bool = False
+    present_show_qr: bool = True     # small "follow on your phone" QR code in the corner
+
     @property
     def asr_backend(self) -> str:
         return MODES.get(self.mode, MODES["hybrid"])[0]
@@ -84,6 +90,9 @@ class Settings:
             self.mode = "hybrid"
         self.target_langs = [l for l in self.target_langs if l in ("en", "ja")] or ["en"]
         self.vad_aggressiveness = max(0, min(3, int(self.vad_aggressiveness)))
+        self.present_lines = max(1, min(4, int(self.present_lines)))
+        if self.present_size not in ("S", "M", "L", "XL"):
+            self.present_size = "M"
         if self.claude_effort not in ("low", "medium", "high", "xhigh", "max"):
             self.claude_effort = "low"
 

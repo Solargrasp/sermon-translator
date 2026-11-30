@@ -20,6 +20,7 @@ from . import __version__, glossary, keys
 from .audio import FileSource, MicSource, list_input_devices
 from .config import CLAUDE_MODELS, MODES, TRANSCRIPT_DIR, Settings
 from .pipeline import Pipeline
+from .usage import UsageLog
 
 log = logging.getLogger(__name__)
 WEB_DIR = Path(__file__).parent / "web"
@@ -93,14 +94,30 @@ class Controller:
         self.settings = settings or Settings.load()
         self.broadcaster = Broadcaster()
         self.transcript = TranscriptWriter()
+        self.usage = UsageLog()
         self.pipeline = pipeline_factory(self.settings, self._on_event)
         self.last_status: dict = {"type": "status", "state": "idle", "message": "", "engines": {}}
+        self.blank = False
+        # Set by the desktop app when it can open a second window on the projector.
+        self.presenter = None
 
     def _on_event(self, event: dict) -> None:
+        if event["type"] == "usage":
+            # Cost data stays on this computer: recorded, never sent to screens or phones.
+            self.usage.record(event)
+            return
         if event["type"] == "status":
             self.last_status = event
+            if event["state"] == "running" and not self.usage.active:
+                self.usage.begin(self.settings.mode, event.get("engines") or {}, list(self.settings.target_langs))
             if event["state"] in ("idle", "error"):
                 self.transcript.end()
+                try:
+                    self.usage.end()
+                except Exception:
+                    log.exception("could not save usage")
+        if event["type"] == "translation":
+            self.usage.record(event)
         if self.settings.save_transcripts:
             try:
                 self.transcript.write(event)
@@ -117,6 +134,31 @@ class Controller:
     def stop(self) -> None:
         threading.Thread(target=self.pipeline.stop, daemon=True).start()
 
+    def display(self) -> dict:
+        s = self.settings
+        return {"type": "display", "blank": self.blank, "lines": s.present_lines, "size": s.present_size,
+                "show_korean": s.present_show_korean, "show_qr": s.present_show_qr,
+                "viewer_url": self.viewer_url()}
+
+    def set_display(self, data: dict) -> dict:
+        if "blank" in data:
+            self.blank = bool(data["blank"])
+        mapping = {"lines": "present_lines", "size": "present_size",
+                   "show_korean": "present_show_korean", "show_qr": "present_show_qr"}
+        changes = {mapping[k]: v for k, v in data.items() if k in mapping}
+        if changes:
+            self.settings.update(changes)
+            self.settings.save()
+        d = self.display()
+        self.broadcaster.publish(d)
+        return d
+
+    def presenter_state(self) -> dict:
+        p = self.presenter
+        if p is None:
+            return {"desktop": False, "open": False, "screens": 0}
+        return {"desktop": True, "open": p.is_open(), "screens": p.screen_count()}
+
     def viewer_url(self) -> str:
         host = lan_ip() if self.settings.lan_access else "127.0.0.1"
         return f"http://{host}:{self.settings.port}/view"
@@ -132,6 +174,8 @@ class Controller:
             "status": self.last_status,
             "viewer_url": self.viewer_url(),
             "transcript_dir": str(TRANSCRIPT_DIR),
+            "display": self.display(),
+            "presenter": self.presenter_state(),
         }
 
 
@@ -159,6 +203,42 @@ def create_app(controller: Controller) -> FastAPI:
     @app.get("/overlay")
     def overlay():
         return page("overlay.html")
+
+    @app.get("/present")
+    def present():
+        return page("present.html")
+
+    @app.get("/usage")
+    def usage_page():
+        return page("usage.html")
+
+    @app.get("/api/usage")
+    def get_usage():
+        return controller.usage.report()
+
+    @app.get("/api/display")
+    def get_display():
+        return controller.display()
+
+    @app.post("/api/display")
+    def post_display(data: dict):
+        # Allowed while live: blanking and caption layout are operator actions during a service.
+        return controller.set_display(data)
+
+    @app.get("/api/presenter")
+    def get_presenter():
+        return controller.presenter_state()
+
+    @app.post("/api/presenter")
+    def post_presenter(data: dict):
+        p = controller.presenter
+        if p is None:
+            return {"desktop": False, "open": False, "screens": 0}
+        if data.get("open"):
+            p.open()
+        else:
+            p.close()
+        return controller.presenter_state()
 
     @app.get("/api/state")
     def get_state():
@@ -240,6 +320,7 @@ def create_app(controller: Controller) -> FastAPI:
         controller.broadcaster.clients.add(q)
         try:
             await websocket.send_text(json.dumps(controller.last_status, ensure_ascii=False))
+            await websocket.send_text(json.dumps(controller.display(), ensure_ascii=False))
             for event in list(controller.broadcaster.history):
                 await websocket.send_text(json.dumps(event, ensure_ascii=False))
             while True:

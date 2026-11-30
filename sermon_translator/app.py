@@ -54,6 +54,52 @@ def self_test() -> int:
     return 1 if failed else 0
 
 
+class DesktopPresenter:
+    """Opens the audience caption window on the second screen (Windows + P → Extend)."""
+
+    def __init__(self, base_url: str):
+        self.url = base_url + "/present"
+        self.window = None
+
+    def screen_count(self) -> int:
+        import webview
+
+        try:
+            return len(webview.screens)
+        except Exception:
+            return 1
+
+    def is_open(self) -> bool:
+        return self.window is not None
+
+    def open(self) -> None:
+        import webview
+
+        if self.window is not None:
+            return
+        try:
+            screens = webview.screens
+        except Exception:
+            screens = []
+        kwargs = {"title": "Sermon Translator — Audience", "url": self.url, "background_color": "#000000"}
+        if len(screens) > 1:
+            # Projector = any screen other than the main one; fill it completely.
+            kwargs.update(screen=screens[1], fullscreen=True)
+        else:
+            # Only one screen (or "Duplicate" mode): a normal window the operator can drag.
+            kwargs.update(width=960, height=540)
+        self.window = webview.create_window(**kwargs)
+        self.window.events.closed += self._on_closed
+
+    def _on_closed(self, *args) -> None:
+        self.window = None
+
+    def close(self) -> None:
+        w, self.window = self.window, None
+        if w is not None:
+            w.destroy()
+
+
 def _wait_for_server(url: str, timeout: float = 15.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -100,7 +146,11 @@ def main(argv: list[str] | None = None) -> None:
         try:
             import webview
 
-            webview.create_window(APP_DISPLAY_NAME, local_url, width=1280, height=860, min_size=(900, 600))
+            controller.presenter = DesktopPresenter(local_url)
+            main_window = webview.create_window(APP_DISPLAY_NAME, local_url, width=1280, height=860,
+                                                min_size=(900, 600))
+            # Closing the operator window also closes the audience screen.
+            main_window.events.closed += lambda *a: controller.presenter.close()
             webview.start()
             server.should_exit = True
             controller.pipeline.stop()

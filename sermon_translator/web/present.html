@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sermon Translator — Audience</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<!--
+  Audience screen for the projector / TV. Opened full-screen on the second display
+  by the "Audience screen" button. Options: ?lang=en|ja  ?preview=1 (used by the
+  operator's thumbnail).
+-->
+<body class="present">
+  <div class="present-welcome" id="welcome">
+    <div class="present-welcome-title" id="welcomeTitle">Live English Translation</div>
+    <img class="present-welcome-qr" src="/api/qr.svg" alt="">
+    <div class="present-welcome-sub">Scan to follow on your phone</div>
+    <div class="present-welcome-url" id="welcomeUrl"></div>
+  </div>
+  <div class="present-qr" id="cornerQr">
+    <img src="/api/qr.svg" alt="">
+    <span>Follow on<br>your phone</span>
+  </div>
+  <div class="present-lines" id="lines"></div>
+<script type="module">
+import { connectFeed, el } from "/static/common.js";
+const p = new URLSearchParams(location.search);
+const lang = p.get("lang") || "en";
+const preview = p.has("preview");
+const IDLE_FADE_MS = 20000;
+const SIZES = { S: "4.2vh", M: "5.4vh", L: "6.8vh", XL: "8.4vh" };
+if (lang === "ja") document.getElementById("welcomeTitle").textContent = "ライブ日本語翻訳";
+
+let display = { blank: false, lines: 2, size: "M", show_korean: false, show_qr: true };
+let running = false;
+const captions = [];   // {id, text, source}
+let fadeTimer;
+
+function render() {
+  const body = document.body;
+  body.classList.toggle("blank", display.blank);
+  body.style.setProperty("--present-size", SIZES[display.size] || SIZES.M);
+  const showWelcome = !running && captions.length === 0;
+  document.getElementById("welcome").hidden = !showWelcome;
+  document.getElementById("cornerQr").hidden = !(display.show_qr && !showWelcome);
+  document.getElementById("welcomeUrl").textContent = display.viewer_url || "";
+
+  const box = document.getElementById("lines");
+  const shown = captions.slice(-display.lines);
+  box.replaceChildren(...shown.map((c, i) => {
+    const line = el("div", "present-line" + (i === shown.length - 1 ? " newest" : ""));
+    line.append(el("div", "present-tr", c.text));
+    if (display.show_korean && c.source) line.append(el("div", "present-src", c.source));
+    return line;
+  }));
+}
+
+function bump() {
+  // Captions dim after a long silence (prayer, music) so old text doesn't linger.
+  document.body.classList.remove("idle");
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => document.body.classList.add("idle"), IDLE_FADE_MS);
+}
+
+connectFeed((ev) => {
+  if (ev.type === "display") { display = ev; render(); }
+  else if (ev.type === "status") {
+    const wasRunning = running;
+    running = ev.state === "running" || ev.state === "loading";
+    if (running && !wasRunning) captions.length = 0;  // new service: start clean
+    render();
+  } else if (ev.type === "translation" && ev.lang === lang) {
+    captions.push({ id: ev.id, text: ev.text, source: ev.source });
+    if (captions.length > 20) captions.shift();
+    render();
+    bump();
+  }
+});
+
+if (!preview) {
+  // Esc closes the audience window (desktop app) — handy if it opened on the wrong screen.
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") fetch("/api/presenter", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"open": false}' });
+  });
+  document.body.style.cursor = "none";
+}
+render();
+</script>
+</body>
+</html>

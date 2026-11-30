@@ -16,6 +16,8 @@
       <button data-mode="cloud">Full Cloud<small>light on laptop</small></button>
     </div>
     <div class="spacer"></div>
+    <button id="presentBtn" title="Show captions on the projector (Windows + P → Extend)">Audience screen</button>
+    <button id="blankBtn" title="Hide captions on the projector (keyboard: B)">Blank</button>
     <div class="pill" id="status">Idle</div>
     <button class="primary" id="startBtn">Start</button>
   </header>
@@ -39,6 +41,25 @@
 
       <!-- Live -->
       <div class="tab" id="tab-live">
+        <h3>Audience screen</h3>
+        <div class="preview" id="preview">
+          <iframe src="/present?preview=1" title="Audience screen preview" tabindex="-1"></iframe>
+          <span class="tag">Projector preview</span>
+        </div>
+        <div class="hint" id="presentHint"></div>
+        <label>Lines on screen</label>
+        <div class="seg" id="linesSeg">
+          <button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button>
+        </div>
+        <label>Text size</label>
+        <div class="seg" id="sizeSeg">
+          <button data-v="S">S</button><button data-v="M">M</button><button data-v="L">L</button><button data-v="XL">XL</button>
+        </div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="showKorean"> Show Korean</label>
+          <label><input type="checkbox" id="showQr"> Phone QR in corner</label>
+        </div>
+
         <h3>Audio input</h3>
         <select id="device"></select>
         <div class="meter" style="margin-top:8px"><div id="level"></div></div>
@@ -118,6 +139,12 @@
         <label><input type="checkbox" id="save_transcripts"> Save transcripts</label>
 
         <div class="row" style="margin-top:16px"><button class="primary" id="saveSettings">Save settings</button><span class="hint" id="saveMsg"></span></div>
+
+        <div id="usageSection">
+          <h3>Usage &amp; costs</h3>
+          <div class="hint">Estimated cost of each past service (tokens, minutes, dollars). Opens in your web browser; hidden while a service is live.</div>
+          <a class="usage-link" href="/usage" target="_blank" rel="noopener">Open usage &amp; costs ↗</a>
+        </div>
       </div>
 
       <!-- Keys -->

@@ -32,6 +32,7 @@ class OpenAIAsr:
         self.model = model
         self.language = language
         self.name = f"OpenAI {model} (cloud)"
+        self.cloud = True  # billed per audio minute; the pipeline reports usage
         self._client = None
 
     def load(self, status: StatusCallback) -> None:
