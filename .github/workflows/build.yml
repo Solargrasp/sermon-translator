@@ -32,7 +32,7 @@ jobs:
         with: { python-version: "3.11" }
       - name: Build
         run: |
-          ./packaging/build_mac.sh > build.log 2>&1 || code=$?
+          bash packaging/build_mac.sh > build.log 2>&1 || code=$?
           cat build.log
           exit ${code:-0}
       - if: failure()
