@@ -11,6 +11,9 @@ pip install ".[dev]"
 
 pyinstaller packaging/sermon_translator.spec --noconfirm --clean
 
+# Check the packaged app can load all its components.
+"dist/Sermon Translator.app/Contents/MacOS/SermonTranslator" --self-test
+
 # Optional code signing: export CODESIGN_ID="Developer ID Application: Your Church (TEAMID)"
 if [[ -n "${CODESIGN_ID:-}" ]]; then
   codesign --deep --force --options runtime --sign "$CODESIGN_ID" "dist/Sermon Translator.app"

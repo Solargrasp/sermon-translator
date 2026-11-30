@@ -18,11 +18,40 @@ from .server import Controller, create_app
 
 def _setup_logging(verbose: bool) -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    handlers: list[logging.Handler] = [logging.FileHandler(CONFIG_DIR / "app.log", encoding="utf-8")]
+    if sys.stderr is not None:  # windowed apps (PyInstaller console=False) have no stderr
+        handlers.append(logging.StreamHandler())
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=[logging.StreamHandler(), logging.FileHandler(CONFIG_DIR / "app.log", encoding="utf-8")],
+        handlers=handlers,
     )
+
+
+def self_test() -> int:
+    """Import every runtime dependency; used by CI to check the packaged app is complete."""
+    import importlib
+
+    from .asr import is_apple_silicon
+
+    modules = ["numpy", "webrtcvad", "av", "fastapi", "uvicorn", "anthropic", "openai",
+               "httpx", "keyring", "qrcode", "huggingface_hub", "webview", "sounddevice"]
+    modules += ["mlx_whisper"] if is_apple_silicon() else ["faster_whisper", "ctranslate2"]
+    failed = []
+    for name in modules:
+        try:
+            importlib.import_module(name)
+        except Exception as e:  # sounddevice raises OSError if PortAudio is missing
+            failed.append(f"{name}: {e!r}")
+    from .server import WEB_DIR
+
+    if not (WEB_DIR / "operator.html").exists():
+        failed.append(f"web assets missing at {WEB_DIR}")
+    out = "\n".join(failed) if failed else "SELF-TEST OK"
+    if sys.stdout is not None:
+        print(out)
+    (CONFIG_DIR / "self-test.txt").write_text(out, encoding="utf-8")
+    return 1 if failed else 0
 
 
 def _wait_for_server(url: str, timeout: float = 15.0) -> None:
@@ -42,9 +71,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--no-window", action="store_true", help="don't open the desktop window; use a browser")
     parser.add_argument("--simulate", metavar="AUDIO_FILE", help="play an audio file as if it were live and start immediately")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--self-test", action="store_true", help="check all components load, then exit")
     args = parser.parse_args(argv)
 
     _setup_logging(args.verbose)
+    if args.self_test:
+        sys.exit(self_test())
     settings = Settings.load()
     if args.port:
         settings.port = args.port
@@ -52,7 +84,8 @@ def main(argv: list[str] | None = None) -> None:
     app = create_app(controller)
 
     host = "0.0.0.0" if settings.lan_access else "127.0.0.1"
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=settings.port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=settings.port, log_level="warning",
+                                           log_config=None))  # default log config needs a console
     thread = threading.Thread(target=server.run, name="server", daemon=True)
     thread.start()
 

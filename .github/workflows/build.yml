@@ -1,8 +1,10 @@
 name: Build apps
 
+# Builds run on version tags, on pushes to the `release` branch, or manually.
 on:
   push:
     tags: ["v*"]
+    branches: ["release"]
   workflow_dispatch:
 
 jobs:
@@ -12,9 +14,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - run: sudo apt-get update && sudo apt-get install -y libportaudio2
-      - run: pip install ".[dev]"
-      - run: pytest -q
+      - name: Test
+        run: |
+          sudo apt-get update && sudo apt-get install -y libportaudio2
+          { pip install ".[dev]" && pytest -q; } > build.log 2>&1 || code=$?
+          cat build.log
+          exit ${code:-0}
+      - if: failure()
+        run: python packaging/ci_annotate.py build.log "Tests"
 
   mac:
     needs: test
@@ -23,7 +30,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - run: ./packaging/build_mac.sh
+      - name: Build
+        run: |
+          ./packaging/build_mac.sh > build.log 2>&1 || code=$?
+          cat build.log
+          exit ${code:-0}
+      - if: failure()
+        run: python3 packaging/ci_annotate.py build.log "macOS build"
       - uses: actions/upload-artifact@v4
         with:
           name: SermonTranslator-mac
@@ -37,12 +50,19 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - run: choco install innosetup -y --no-progress
-      - run: .\packaging\build_windows.ps1
+      - name: Build
         shell: pwsh
+        run: |
+          pwsh -NoProfile -File packaging\build_windows.ps1 *> build.log
+          $code = $LASTEXITCODE
+          Get-Content build.log
+          exit $code
+      - if: failure()
+        run: python packaging/ci_annotate.py build.log "Windows build"
       - uses: actions/upload-artifact@v4
         with:
           name: SermonTranslator-windows
           path: |
             dist/SermonTranslator-Setup.exe
             dist/SermonTranslator-windows.zip
-          if-no-files-found: ignore
+          if-no-files-found: error
