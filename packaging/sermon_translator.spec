@@ -1,0 +1,83 @@
+# PyInstaller spec — builds "Sermon Translator.app" (macOS) or "SermonTranslator/" (Windows).
+# Run from the repository root:  pyinstaller packaging/sermon_translator.spec --noconfirm
+# Whisper models are NOT bundled; they download on first run (~1.5 GB) into the user's cache.
+import sys
+from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_all, collect_submodules
+
+ROOT = Path(SPECPATH).parent
+IS_MAC = sys.platform == "darwin"
+
+datas = [(str(ROOT / "sermon_translator" / "web"), "sermon_translator/web")]
+binaries = []
+hiddenimports = (
+    collect_submodules("uvicorn")
+    + collect_submodules("sermon_translator")
+    + ["webrtcvad", "keyring.backends.macOS", "keyring.backends.Windows"]
+)
+
+packages = ["webview", "av", "qrcode", "anthropic", "openai", "tiktoken", "huggingface_hub"]
+if IS_MAC:
+    packages += ["mlx", "mlx_whisper"]
+else:
+    packages += ["faster_whisper", "ctranslate2", "tokenizers"]
+    # Optional CUDA runtime (pip install .[cuda]) so NVIDIA GPUs work out of the box.
+    for pkg in ("nvidia.cublas", "nvidia.cudnn", "nvidia.cuda_runtime"):
+        try:
+            __import__(pkg)
+            packages.append(pkg)
+        except ImportError:
+            pass
+
+for pkg in packages:
+    try:
+        d, b, h = collect_all(pkg)
+    except Exception:
+        continue
+    datas += d
+    binaries += b
+    hiddenimports += h
+
+a = Analysis(
+    [str(ROOT / "packaging" / "launcher.py")],
+    pathex=[str(ROOT)],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
+    excludes=["tkinter", "matplotlib", "torch", "tensorflow"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+
+icon = None
+if IS_MAC and (ROOT / "packaging" / "icon.icns").exists():
+    icon = str(ROOT / "packaging" / "icon.icns")
+elif not IS_MAC and (ROOT / "packaging" / "icon.ico").exists():
+    icon = str(ROOT / "packaging" / "icon.ico")
+
+exe = EXE(
+    pyz, a.scripts, [],
+    exclude_binaries=True,
+    name="SermonTranslator",
+    console=False,
+    icon=icon,
+)
+coll = COLLECT(exe, a.binaries, a.datas, name="SermonTranslator")
+
+if IS_MAC:
+    app = BUNDLE(
+        coll,
+        name="Sermon Translator.app",
+        icon=icon,
+        bundle_identifier="org.sermontranslator.app",
+        info_plist={
+            "CFBundleShortVersionString": "0.1.0",
+            "NSMicrophoneUsageDescription":
+                "Sermon Translator listens to the sermon audio to translate it live.",
+            "NSLocalNetworkUsageDescription":
+                "Lets phones on the same Wi-Fi open the live translation page.",
+            "NSHighResolutionCapable": True,
+            "LSMinimumSystemVersion": "13.3",
+        },
+    )

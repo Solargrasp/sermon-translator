@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Caption Overlay</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<!--
+  OBS / projector captions.
+  Query options: ?lang=en|ja  &lines=2  &size=5vh  &solid=1 (black background)  &hold=12 (seconds before fading)
+-->
+<body class="overlay">
+<div class="overlay-box" id="box"></div>
+<script type="module">
+import { connectFeed, el } from "/static/common.js";
+const p = new URLSearchParams(location.search);
+const lang = p.get("lang") || "en";
+const lines = Number(p.get("lines") || 2);
+const hold = Number(p.get("hold") || 12) * 1000;
+if (p.get("size")) document.documentElement.style.setProperty("--size", p.get("size"));
+if (p.get("solid")) document.body.classList.add("solid");
+const box = document.getElementById("box");
+let timer;
+connectFeed((ev) => {
+  if (ev.type !== "translation" || ev.lang !== lang) return;
+  box.append(el("div", "overlay-line", ev.text));
+  while (box.children.length > lines) box.firstChild.remove();
+  [...box.children].forEach((c, i) => c.classList.toggle("old", i < box.children.length - 1));
+  clearTimeout(timer);
+  timer = setTimeout(() => box.replaceChildren(), hold);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+"""Local Whisper via faster-whisper (CTranslate2). Used on Windows/Linux and Intel Macs.
+
+Uses the NVIDIA GPU when CUDA is available, otherwise the CPU (int8).
+"""
+from __future__ import annotations
+
+import logging
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from ..filters import AsrResult
+from .base import StatusCallback, merge_segments
+
+log = logging.getLogger(__name__)
+
+
+def _add_cuda_dll_dirs() -> None:
+    """On Windows, make pip-installed NVIDIA libraries (cuBLAS/cuDNN) findable by CTranslate2."""
+    if sys.platform != "win32":
+        return
+    roots = [Path(p) for p in sys.path if p]
+    if getattr(sys, "frozen", False):
+        roots.insert(0, Path(getattr(sys, "_MEIPASS", ".")))
+    for root in roots:
+        nvidia = root / "nvidia"
+        if not nvidia.is_dir():
+            continue
+        for bin_dir in nvidia.glob("*/bin"):
+            try:
+                os.add_dll_directory(str(bin_dir))
+                os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+            except OSError:
+                pass
+
+
+class FasterWhisperAsr:
+    def __init__(self, model: str = "large-v3-turbo", language: str = "ko"):
+        self.model_name = model
+        self.language = language
+        self._model = None
+        self.device = "cpu"
+        self.name = f"faster-whisper {model}"
+
+    def load(self, status: StatusCallback) -> None:
+        _add_cuda_dll_dirs()
+        import ctranslate2
+        from faster_whisper import WhisperModel
+
+        try:
+            has_cuda = ctranslate2.get_cuda_device_count() > 0
+        except Exception:
+            has_cuda = False
+        self.device = "cuda" if has_cuda else "cpu"
+        compute_type = "float16" if has_cuda else "int8"
+        status(f"Loading speech model {self.model_name} on {self.device.upper()} "
+               f"(first run downloads ~1.5 GB)…")
+        try:
+            self._model = WhisperModel(self.model_name, device=self.device, compute_type=compute_type)
+        except Exception:
+            if not has_cuda:
+                raise
+            # CUDA present but cuDNN/cuBLAS libraries missing: fall back to CPU.
+            log.exception("GPU load failed; falling back to CPU")
+            status("GPU libraries not found, falling back to CPU (slower)…")
+            self.device = "cpu"
+            self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
+        self.name = f"faster-whisper {self.model_name} ({self.device.upper()})"
+        # Warm-up so the first real chunk isn't slow.
+        self.transcribe(np.zeros(16000, dtype=np.float32), prompt="")
+
+    def transcribe(self, audio: np.ndarray, prompt: str) -> AsrResult:
+        segments, _info = self._model.transcribe(
+            audio,
+            language=self.language,
+            task="transcribe",
+            beam_size=5 if self.device == "cuda" else 2,
+            initial_prompt=prompt or None,
+            condition_on_previous_text=False,
+            vad_filter=False,  # chunking already did VAD
+            without_timestamps=True,
+            temperature=[0.0, 0.2, 0.4],
+        )
+        return merge_segments(segments)

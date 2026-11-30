@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171a21">
+<title>Live Sermon Translation</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="viewer">
+<header>
+  <span class="conn" id="conn" title="connection"></span>
+  <h1>Live Translation</h1>
+  <div class="spacer"></div>
+  <select id="lang" style="width:auto">
+    <option value="en">English</option>
+    <option value="ja">日本語</option>
+  </select>
+  <button id="smaller" aria-label="Smaller text">A−</button>
+  <button id="bigger" aria-label="Bigger text">A+</button>
+  <button id="ko" aria-label="Show Korean">한</button>
+  <button id="theme" aria-label="Light/dark">◐</button>
+</header>
+<section class="feed">
+  <div id="captions"></div>
+  <div class="empty" id="empty">Waiting for the sermon to start…</div>
+</section>
+<script type="module">
+import { connectFeed, CaptionList } from "/static/common.js";
+const $ = (id) => document.getElementById(id);
+const prefs = JSON.parse(localStorage.getItem("viewerPrefs") || "{}");
+let size = prefs.size || 24, showKo = prefs.showKo ?? false, lang = prefs.lang || "en";
+const save = () => localStorage.setItem("viewerPrefs", JSON.stringify({ size, showKo, lang, light: document.body.classList.contains("light") }));
+if (prefs.light) document.body.classList.add("light");
+const apply = () => document.body.style.setProperty("--size", size + "px");
+apply();
+$("lang").value = lang;
+
+let list, events = [];
+function build() {
+  list = new CaptionList($("captions"), { lang, showSource: showKo, maxItems: 150 });
+  list.clear();
+  events.forEach((e) => list.handle(e));
+}
+build();
+
+// Only auto-scroll when the reader is already near the bottom, so they can scroll back.
+const nearBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - window.innerHeight * 0.6;
+
+connectFeed((ev) => {
+  if (ev.type !== "source" && ev.type !== "translation") return;
+  events.push(ev); if (events.length > 400) events.shift();
+  $("empty").hidden = true;
+  list.autoscroll = nearBottom();
+  list.handle(ev);
+}, (on) => $("conn").classList.toggle("on", on));
+
+$("bigger").onclick = () => { size = Math.min(48, size + 2); apply(); save(); };
+$("smaller").onclick = () => { size = Math.max(14, size - 2); apply(); save(); };
+$("ko").onclick = () => { showKo = !showKo; list.setShowSource(showKo); save(); };
+$("theme").onclick = () => { document.body.classList.toggle("light"); save(); };
+$("lang").onchange = (e) => { lang = e.target.value; build(); save(); };
+</script>
+</body>
+</html>

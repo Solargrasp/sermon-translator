@@ -1,0 +1,48 @@
+name: Build apps
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: sudo apt-get update && sudo apt-get install -y libportaudio2
+      - run: pip install ".[dev]"
+      - run: pytest -q
+
+  mac:
+    needs: test
+    runs-on: macos-14   # Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: ./packaging/build_mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SermonTranslator-mac
+          path: dist/SermonTranslator-mac-arm64.dmg
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: choco install innosetup -y --no-progress
+      - run: .\packaging\build_windows.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SermonTranslator-windows
+          path: |
+            dist/SermonTranslator-Setup.exe
+            dist/SermonTranslator-windows.zip
+          if-no-files-found: ignore

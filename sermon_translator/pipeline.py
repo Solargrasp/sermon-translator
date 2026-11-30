@@ -1,0 +1,259 @@
+"""The live pipeline: audio -> speech chunks -> Korean text -> translation(s) -> captions.
+
+Each stage runs on its own thread so that Whisper can work on chunk N+1 while
+chunk N is being translated.
+"""
+from __future__ import annotations
+
+import collections
+import logging
+import queue
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Callable
+
+import numpy as np
+
+from . import glossary as glossary_mod
+from .asr import create_asr
+from .config import Settings
+from .filters import clean
+from .mt import create_translator
+from .segmenter import Segment, Segmenter
+
+log = logging.getLogger(__name__)
+
+Emit = Callable[[dict], None]
+_STOP = object()
+
+
+class Pipeline:
+    def __init__(self, settings: Settings, emit: Emit,
+                 asr_factory=create_asr, mt_factory=create_translator):
+        self.settings = settings
+        self.emit = emit
+        self._asr_factory = asr_factory
+        self._mt_factory = mt_factory
+
+        self.state = "idle"  # idle | loading | running | error
+        self.message = ""
+        self._asr = None
+        self._asr_key = None
+        self._translator = None
+        self._fallback = None
+        self._source = None
+        self._threads: list[threading.Thread] = []
+        self._running = threading.Event()
+        self._cancel = threading.Event()
+        self._audio_q: queue.Queue = queue.Queue()
+        self._asr_q: queue.Queue = queue.Queue()
+        self._mt_q: queue.Queue = queue.Queue()
+        self._seq = 0
+        self._context: dict[str, collections.deque] = {}
+        self._glossary = []
+        self._lock = threading.Lock()
+
+    # ---- status -------------------------------------------------------
+    def _set_state(self, state: str, message: str = "") -> None:
+        self.state, self.message = state, message
+        self.emit({"type": "status", "state": state, "message": message,
+                   "engines": self.engines()})
+
+    def engines(self) -> dict:
+        return {
+            "asr": getattr(self._asr, "name", None),
+            "mt": getattr(self._translator, "name", None),
+            "fallback": getattr(self._fallback, "name", None),
+        }
+
+    # ---- lifecycle ------------------------------------------------------
+    def start(self, source) -> None:
+        with self._lock:
+            if self.state in ("loading", "running"):
+                return
+            self._cancel.clear()
+            self._set_state("loading", "Preparing…")
+        threading.Thread(target=self._start, args=(source,), name="pipeline-start", daemon=True).start()
+
+    def _start(self, source) -> None:
+        s = self.settings
+        try:
+            self._glossary = glossary_mod.load()
+            status = lambda msg: self._set_state("loading", msg)  # noqa: E731
+
+            asr_key = (s.asr_backend, s.local_asr_model, s.cloud_asr_model, s.source_lang)
+            if self._asr is None or self._asr_key != asr_key:
+                self._asr = None
+                asr = self._asr_factory(s)
+                asr.load(status)
+                self._asr, self._asr_key = asr, asr_key
+
+            status("Connecting translator…")
+            self._translator = self._mt_factory(s.mt_backend, s)
+            self._translator.check()
+            if hasattr(self._translator, "warm_up"):
+                status("Loading local translation model…")
+                self._translator.warm_up()
+
+            self._fallback = None
+            if s.mt_backend != "ollama" and s.fallback_to_local:
+                try:
+                    fb = self._mt_factory("ollama", s)
+                    fb.check()
+                    self._fallback = fb
+                except Exception:
+                    log.info("No local fallback translator available")
+
+            self._context = {lang: collections.deque(maxlen=s.context_segments) for lang in s.target_langs}
+            self._segmenter = Segmenter(
+                vad_aggressiveness=s.vad_aggressiveness, silence_ms=s.silence_ms,
+                short_silence_ms=s.short_silence_ms, soft_max_seconds=s.soft_max_seconds,
+                max_chunk_seconds=s.max_chunk_seconds, min_chunk_seconds=s.min_chunk_seconds,
+            )
+            for q in (self._audio_q, self._asr_q, self._mt_q):
+                _drain(q)
+            if self._cancel.is_set():
+                self._set_state("idle", "Stopped")
+                return
+            self._running.set()
+            self._threads = [
+                threading.Thread(target=self._segment_loop, name="segment", daemon=True),
+                threading.Thread(target=self._asr_loop, name="asr", daemon=True),
+                threading.Thread(target=self._mt_loop, name="mt", daemon=True),
+            ]
+            for t in self._threads:
+                t.start()
+            self._source = source
+            if hasattr(source, "on_finished"):
+                source.on_finished = lambda: threading.Thread(target=self._finish_after_drain, daemon=True).start()
+            source.start(self._audio_q.put)
+            self._set_state("running", "Listening")
+        except Exception as e:
+            log.exception("Failed to start")
+            self._running.clear()
+            self._set_state("error", str(e))
+
+    def _finish_after_drain(self) -> None:
+        # A file finished playing: wait for in-flight chunks, then stop.
+        time.sleep(1.5)
+        while not (self._audio_q.empty() and self._asr_q.empty() and self._mt_q.empty()):
+            time.sleep(0.2)
+        time.sleep(0.5)
+        self.stop()
+
+    def stop(self) -> None:
+        self._cancel.set()
+        if self.state != "running":
+            return
+        if self._source is not None:
+            try:
+                self._source.stop()
+            except Exception:
+                log.exception("Error stopping audio source")
+            self._source = None
+        self._running.clear()
+        self._audio_q.put(_STOP)
+        for t in self._threads:
+            t.join(timeout=20)
+        self._threads = []
+        self._set_state("idle", "Stopped")
+
+    # ---- stages ---------------------------------------------------------
+    def _segment_loop(self) -> None:
+        last_level = 0.0
+        while True:
+            block = self._audio_q.get()
+            if block is _STOP:
+                seg = self._segmenter.flush()
+                if seg is not None:
+                    self._asr_q.put(seg)
+                self._asr_q.put(_STOP)
+                return
+            now = time.monotonic()
+            if now - last_level > 0.1:
+                last_level = now
+                rms = float(np.sqrt(np.mean(np.square(block)))) if len(block) else 0.0
+                self.emit({"type": "level", "rms": rms})
+            for seg in self._segmenter.feed(block):
+                self._asr_q.put(seg)
+
+    def _asr_loop(self) -> None:
+        prompt = glossary_mod.whisper_prompt(self._glossary)
+        previous = ""
+        while True:
+            seg = self._asr_q.get()
+            if seg is _STOP:
+                self._mt_q.put(_STOP)
+                return
+            assert isinstance(seg, Segment)
+            backlog = self._asr_q.qsize()
+            if backlog >= 3:
+                self.emit({"type": "warning", "message":
+                           f"Speech recognition is falling behind ({backlog} chunks queued). "
+                           "Consider Hybrid/Cloud mode or a smaller model."})
+            t0 = time.monotonic()
+            try:
+                result = self._asr.transcribe(seg.audio, prompt=prompt)
+            except Exception as e:
+                log.exception("ASR failed")
+                self.emit({"type": "warning", "message": f"Speech recognition error: {e}"})
+                continue
+            asr_ms = int((time.monotonic() - t0) * 1000)
+            text = clean(result, previous)
+            if not text:
+                continue
+            previous = text
+            self._seq += 1
+            item = {"id": self._seq, "text": text, "end_time": seg.end_time, "asr_ms": asr_ms,
+                    "duration": round(seg.duration, 2)}
+            self.emit({"type": "source", "id": item["id"], "text": text, "ts": time.time()})
+            self._mt_q.put(item)
+
+    def _mt_loop(self) -> None:
+        langs = list(self.settings.target_langs)
+        with ThreadPoolExecutor(max_workers=max(1, len(langs))) as pool:
+            while True:
+                item = self._mt_q.get()
+                if item is _STOP:
+                    return
+                futures = {lang: pool.submit(self._translate_one, item, lang) for lang in langs}
+                for f in futures.values():
+                    f.result()
+
+    def _translate_one(self, item: dict, lang: str) -> None:
+        context = list(self._context[lang])
+        t0 = time.monotonic()
+        engine = self._translator
+        try:
+            out = engine.translate(item["text"], context, lang, self._glossary)
+        except Exception as e:
+            log.warning("Primary translator failed: %s", e)
+            if self._fallback is None:
+                self.emit({"type": "warning", "message": f"Translation error: {e}"})
+                return
+            engine = self._fallback
+            self.emit({"type": "warning", "message": "Cloud translation unavailable, using local translator for this line."})
+            try:
+                out = engine.translate(item["text"], context, lang, self._glossary)
+            except Exception as e2:
+                self.emit({"type": "warning", "message": f"Translation error: {e2}"})
+                return
+        mt_ms = int((time.monotonic() - t0) * 1000)
+        if not out:
+            return
+        self._context[lang].append((item["text"], out))
+        self.emit({
+            "type": "translation", "id": item["id"], "lang": lang, "text": out,
+            "source": item["text"], "ts": time.time(),
+            "latency": round(time.monotonic() - item["end_time"], 2),
+            "asr_ms": item["asr_ms"], "mt_ms": mt_ms, "engine": engine.name,
+        })
+
+
+def _drain(q: queue.Queue) -> None:
+    try:
+        while True:
+            q.get_nowait()
+    except queue.Empty:
+        pass
