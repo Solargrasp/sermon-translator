@@ -1,11 +1,17 @@
 name: Build apps
 
-# Builds run on version tags, on pushes to the `release` branch, or manually.
+# Runs on pushes to the `release` branch, on version tags, or manually.
+# Builds the Mac app and both Windows editions, then attaches them to a DRAFT
+# GitHub Release for the version in pyproject.toml. Nothing becomes public
+# until someone presses "Publish release" on GitHub.
 on:
   push:
     tags: ["v*"]
     branches: ["release"]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -40,11 +46,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: SermonTranslator-mac
-          path: dist/SermonTranslator-mac-arm64.dmg
+          path: dist/SermonTranslator-mac.dmg
+          if-no-files-found: error
 
   windows:
     needs: test
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [standard, nvidia]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,16 +64,50 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          pwsh -NoProfile -File packaging\build_windows.ps1 *> build.log
+          $buildArgs = @("-NoProfile", "-File", "packaging\build_windows.ps1")
+          if ("${{ matrix.edition }}" -eq "nvidia") { $buildArgs += "-Cuda" }
+          pwsh @buildArgs *> build.log
           $code = $LASTEXITCODE
           Get-Content build.log
           exit $code
       - if: failure()
-        run: python packaging/ci_annotate.py build.log "Windows build"
+        run: python packaging/ci_annotate.py build.log "Windows ${{ matrix.edition }} build"
       - uses: actions/upload-artifact@v4
         with:
-          name: SermonTranslator-windows
-          path: |
-            dist/SermonTranslator-Setup.exe
-            dist/SermonTranslator-windows.zip
+          name: SermonTranslator-windows-${{ matrix.edition }}
+          path: dist/SermonTranslator*-Setup.exe
           if-no-files-found: error
+
+  draft-release:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: SermonTranslator-*
+          path: release-files
+          merge-multiple: true
+      - name: Create or update draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -la release-files
+          VERSION=$(python3 packaging/version.py)
+          TAG="v$VERSION"
+          FILES=(release-files/SermonTranslator-Setup.exe release-files/SermonTranslator-NVIDIA-Setup.exe release-files/SermonTranslator-mac.dmg)
+          STATE=$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null || echo missing)
+          if [ "$STATE" = "missing" ]; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+              --title "Sermon Translator $VERSION" --notes-file packaging/release_notes.md "${FILES[@]}"
+            echo "::notice title=Draft release ready::$TAG is a draft with the installers attached. Review it on the Releases page and press Publish release."
+          elif [ "$STATE" = "true" ]; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+            gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file packaging/release_notes.md
+            echo "::notice title=Draft release updated::Installers on the $TAG draft were replaced with this build."
+          else
+            echo "::notice title=Already published::$TAG is already public, so it was left unchanged. To release this build, raise the version in pyproject.toml and sermon_translator/__init__.py."
+          fi

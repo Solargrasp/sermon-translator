@@ -62,3 +62,22 @@ def test_websocket_receives_live_and_history():
             msgs = [json.loads(ws2.receive_text()) for _ in range(4)]
             assert [m["type"] for m in msgs] == ["status", "display", "source", "translation"]
             assert msgs[3]["text"] == "Amen"
+
+
+def test_devices_on_the_network_can_only_view_captions():
+    controller = Controller(Settings(save_transcripts=False), pipeline_factory=DummyPipeline)
+    phone = TestClient(create_app(controller), client=("192.168.1.77", 51000), follow_redirects=False)
+    with phone:
+        for path in ("/view", "/overlay", "/present", "/static/style.css", "/static/common.js", "/api/qr.svg"):
+            assert phone.get(path).status_code == 200, path
+        r = phone.get("/")
+        assert r.status_code in (302, 307) and r.headers["location"] == "/view"
+        for path in ("/usage", "/api/state", "/api/usage", "/api/glossary", "/api/display", "/api/presenter"):
+            assert phone.get(path).status_code == 403, path
+        for path, body in (("/api/stop", {}), ("/api/start", {}), ("/api/settings", {"mode": "local"}),
+                           ("/api/keys", {"anthropic": "x"}), ("/api/display", {"blank": True}),
+                           ("/api/glossary", {"text": ""}), ("/api/presenter", {"open": True})):
+            assert phone.post(path, json=body).status_code == 403, path
+        assert controller.settings.mode == "hybrid" and controller.blank is False
+        with phone.websocket_connect("/ws") as ws:  # live captions still stream to phones
+            assert json.loads(ws.receive_text())["type"] == "status"

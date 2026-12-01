@@ -88,18 +88,40 @@ ollama pull qwen2.5:7b
 ```
 You can choose a different model in Settings. Use **Settings → Test Ollama** to check the speed and quality.
 
-## Building the installable apps
+## Downloads for users
+
+People download the app from the **download page** (GitHub Pages, `site/`) or the repository's **Releases** page. No git or GitHub account is needed. The download buttons use links that always point to the newest published version:
+
+| Installer | Link |
+|---|---|
+| Windows (Standard: any PC) | `https://github.com/Solargrasp/sermon-translator/releases/latest/download/SermonTranslator-Setup.exe` |
+| Windows (NVIDIA graphics: faster) | `https://github.com/Solargrasp/sermon-translator/releases/latest/download/SermonTranslator-NVIDIA-Setup.exe` |
+| Mac (Apple Silicon) | `https://github.com/Solargrasp/sermon-translator/releases/latest/download/SermonTranslator-mac.dmg` |
+
+**One-time setup for the download page:** repository **Settings → Pages → Build and deployment → Source: GitHub Actions**. The page then deploys automatically whenever `site/` changes on `main`.
+
+## Releasing a new version
+
+1. Raise the version in `pyproject.toml` **and** `sermon_translator/__init__.py` (a test checks they match).
+2. Push the change to the `release` branch.
+3. GitHub Actions runs the tests, builds the Mac app and both Windows editions, and attaches them to a **draft** release `vX.Y.Z` (notes from `packaging/release_notes.md`). Pushing again while it's still a draft replaces the files.
+4. Open **Releases** on GitHub, check the draft, and press **Publish release**. Only then do the download links and the download page switch to the new version.
+
+If the version was already published, the build still runs but the public release is left untouched.
+
+### Building locally
 
 | Platform | Command | Output |
 |---|---|---|
-| macOS (Apple Silicon) | `./packaging/build_mac.sh` | `dist/SermonTranslator-mac-arm64.dmg` |
-| Windows | `.\packaging\build_windows.ps1` (`-NoCuda` for a smaller CPU-only build) | `dist/SermonTranslator-Setup.exe` (with Inno Setup) or `.zip` |
+| macOS (Apple Silicon) | `./packaging/build_mac.sh` | `dist/SermonTranslator-mac.dmg` |
+| Windows, Standard | `.\packaging\build_windows.ps1` | `dist/SermonTranslator-Setup.exe` (needs Inno Setup) |
+| Windows, NVIDIA | `.\packaging\build_windows.ps1 -Cuda` | `dist/SermonTranslator-NVIDIA-Setup.exe` |
 
-Each platform must be built on that platform. `.github/workflows/build.yml` builds both on GitHub Actions when you push a `v*` tag.
+Each platform must be built on that platform. Both Windows editions install to the same place, so installing one over the other (or a newer version over an older one) just upgrades it.
 
 Distribution notes:
-* **macOS**: Unsigned apps trigger a Gatekeeper warning (right-click → Open the first time). For smooth distribution, sign and notarize with an Apple Developer ID (set `CODESIGN_ID`). The app asks for microphone permission on first Start.
-* **Windows**: SmartScreen may warn for unsigned installers. On first launch, allow the app through the firewall on **Private networks** so phones can connect.
+* **Code signing (recommended before announcing publicly):** unsigned apps show "Windows protected your PC" (Windows) or "cannot be opened" (Mac) warnings. Windows: a code-signing certificate or Azure signing; Mac: an Apple Developer account ($99/year) with notarization. Set `CODESIGN_ID` for `build_mac.sh`; the signing step can be added to the workflow once credentials exist.
+* **Network access:** phones and other devices on the Wi-Fi can open only the caption pages (`/view`, `/present`, `/overlay`). The operator screen, settings, keys and start/stop only work on the translation computer itself.
 
 ## Sunday setup checklist
 

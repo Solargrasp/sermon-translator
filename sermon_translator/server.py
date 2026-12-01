@@ -10,10 +10,11 @@ import json
 import logging
 import socket
 import threading
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, glossary, keys
@@ -37,6 +38,32 @@ def lan_ip() -> str:
         return "127.0.0.1"
     finally:
         s.close()
+
+
+# Pages anyone on the network may open: phone captions, projector/OBS captions and their
+# assets. Everything else (operator screen, settings, keys, start/stop) is limited to
+# the translation computer itself, so congregants on the church Wi-Fi can't change anything.
+PUBLIC_PATHS = {"/view", "/overlay", "/present", "/ws", "/api/qr.svg", "/favicon.ico"}
+PUBLIC_PREFIXES = ("/static/",)
+# "testclient" is the address the test framework uses; real network clients are always IPs.
+_LOOPBACK = {"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost", "testclient"}
+_own_ip = {"value": None, "at": 0.0}
+
+
+def is_local_client(host: str | None) -> bool:
+    """True if the request comes from this computer (not from another device on the network)."""
+    if not host:
+        return False
+    if host in _LOOPBACK:
+        return True
+    now = time.monotonic()
+    if now - _own_ip["at"] > 30:  # this computer's own network address (e.g. 192.168.1.5)
+        _own_ip.update(value=lan_ip(), at=now)
+    return host == _own_ip["value"]
+
+
+def is_public_path(path: str) -> bool:
+    return path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES)
 
 
 class Broadcaster:
@@ -191,6 +218,17 @@ def create_app(controller: Controller) -> FastAPI:
     app = FastAPI(title="Sermon Translator", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
+    @app.middleware("http")
+    async def operator_only_from_this_computer(request: Request, call_next):
+        host = request.client.host if request.client else None
+        if not is_public_path(request.url.path) and not is_local_client(host):
+            if request.url.path == "/":
+                return RedirectResponse("/view")  # a phone that opens the bare address gets captions
+            return JSONResponse(
+                {"detail": "This part of Sermon Translator only works on the translation computer."},
+                status_code=403)
+        return await call_next(request)
+
     def page(name: str):
         return FileResponse(WEB_DIR / name, headers={"Cache-Control": "no-store"})
 
@@ -227,13 +265,11 @@ def create_app(controller: Controller) -> FastAPI:
         # Allowed while live: blanking and caption layout are operator actions during a service.
         return controller.set_display(data)
 
-    LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
-
     @app.post("/api/save-file")
     def save_file(data: dict, request: Request):
         # Only the operator's own computer may trigger a Save dialog on it
         # (the server is also reachable from phones on the church Wi-Fi).
-        if request.client is None or request.client.host not in LOCAL_HOSTS:
+        if not is_local_client(request.client.host if request.client else None):
             raise HTTPException(403, "Only available on this computer.")
         if controller.save_file is None:
             return {"desktop": False}

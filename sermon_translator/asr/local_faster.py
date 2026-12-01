@@ -57,19 +57,24 @@ class FasterWhisperAsr:
         compute_type = "float16" if has_cuda else "int8"
         status(f"Loading speech model {self.model_name} on {self.device.upper()} "
                f"(first run downloads ~1.5 GB)…")
+        gpu_note = ""
         try:
             self._model = WhisperModel(self.model_name, device=self.device, compute_type=compute_type)
+            # Warm-up: also the first moment missing GPU libraries (cuBLAS/cuDNN) show up,
+            # because CTranslate2 only loads them when it first runs the model.
+            self.transcribe(np.zeros(16000, dtype=np.float32), prompt="")
         except Exception:
             if not has_cuda:
                 raise
-            # CUDA present but cuDNN/cuBLAS libraries missing: fall back to CPU.
-            log.exception("GPU load failed; falling back to CPU")
-            status("GPU libraries not found, falling back to CPU (slower)…")
+            # NVIDIA card present but GPU libraries missing (e.g. the Standard edition): use the CPU.
+            log.exception("GPU start failed; falling back to CPU")
+            status("NVIDIA card found but GPU support isn't installed. Using the CPU (slower). "
+                   "Install the NVIDIA edition for faster speech recognition…")
             self.device = "cpu"
             self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
-        self.name = f"faster-whisper {self.model_name} ({self.device.upper()})"
-        # Warm-up so the first real chunk isn't slow.
-        self.transcribe(np.zeros(16000, dtype=np.float32), prompt="")
+            self.transcribe(np.zeros(16000, dtype=np.float32), prompt="")
+            gpu_note = " · NVIDIA edition recommended"
+        self.name = f"faster-whisper {self.model_name} ({self.device.upper()}{gpu_note})"
 
     def transcribe(self, audio: np.ndarray, prompt: str) -> AsrResult:
         segments, _info = self._model.transcribe(

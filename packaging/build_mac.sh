@@ -20,5 +20,5 @@ if [[ -n "${CODESIGN_ID:-}" ]]; then
 fi
 
 hdiutil create -volname "Sermon Translator" -srcfolder "dist/Sermon Translator.app" \
-  -ov -format UDZO "dist/SermonTranslator-mac-arm64.dmg"
-echo "Built dist/SermonTranslator-mac-arm64.dmg"
+  -ov -format UDZO "dist/SermonTranslator-mac.dmg"
+echo "Built dist/SermonTranslator-mac.dmg (version $(python3 packaging/version.py))"

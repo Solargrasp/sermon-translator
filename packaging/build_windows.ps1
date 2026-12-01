@@ -1,15 +1,21 @@
-# Build SermonTranslator for Windows.
-# Usage (PowerShell, from repo root):   .\packaging\build_windows.ps1            # CPU + NVIDIA GPU support
-#                                       .\packaging\build_windows.ps1 -NoCuda    # smaller, CPU only
-param([switch]$NoCuda)
+# Build the Windows installer.
+# Usage (PowerShell, from repo root):
+#   .\packaging\build_windows.ps1          # Standard edition: works on every PC (speech recognition on the CPU)
+#   .\packaging\build_windows.ps1 -Cuda    # NVIDIA edition: adds GPU libraries (~700 MB more) for fast recognition
+param([switch]$Cuda)
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true  # fail on pip/pyinstaller errors (PowerShell 7.3+)
 Set-Location (Join-Path $PSScriptRoot "..")
 
-python -m venv .venv-build   # needs Python 3.10-3.12 on PATH
+python -m venv .venv-build   # needs Python 3.11 or 3.12 on PATH
 .\.venv-build\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-if ($NoCuda) { pip install ".[dev]" } else { pip install ".[dev,cuda]" }
+if ($Cuda) { pip install ".[dev,cuda]" } else { pip install ".[dev]" }
+
+$version = python packaging\version.py
+$name = if ($Cuda) { "SermonTranslator-NVIDIA-Setup" } else { "SermonTranslator-Setup" }
+$edition = if ($Cuda) { "NVIDIA" } else { "Standard" }
+Write-Host "Building Sermon Translator $version ($edition edition)"
 
 pyinstaller packaging\sermon_translator.spec --noconfirm --clean
 
@@ -21,12 +27,12 @@ if ($p.ExitCode -ne 0) {
 }
 Write-Host "Packaged app self-test passed"
 
-# Optional installer: requires Inno Setup (https://jrsoftware.org/isinfo.php)
+# Installer: requires Inno Setup (https://jrsoftware.org/isinfo.php)
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (Test-Path $iscc) {
-  & $iscc packaging\installer.iss
-  Write-Host "Built dist\SermonTranslator-Setup.exe"
+  & $iscc "/DAppVersion=$version" "/DOutputName=$name" "/DEdition=$edition" packaging\installer.iss
+  Write-Host "Built dist\$name.exe"
 } else {
-  Compress-Archive -Path dist\SermonTranslator\* -DestinationPath dist\SermonTranslator-windows.zip -Force
-  Write-Host "Built dist\SermonTranslator-windows.zip (install Inno Setup for a proper installer)"
+  Compress-Archive -Path dist\SermonTranslator\* -DestinationPath "dist\$name.zip" -Force
+  Write-Host "Built dist\$name.zip (install Inno Setup for a proper installer)"
 }

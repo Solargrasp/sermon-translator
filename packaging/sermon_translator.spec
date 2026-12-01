@@ -8,6 +8,10 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 IS_MAC = sys.platform == "darwin"
+sys.path.insert(0, str(ROOT / "packaging"))
+from version import version as _version  # noqa: E402
+
+VERSION = _version()
 
 datas = [(str(ROOT / "sermon_translator" / "web"), "sermon_translator/web")]
 binaries = []
@@ -72,7 +76,8 @@ if IS_MAC:
         icon=icon,
         bundle_identifier="org.sermontranslator.app",
         info_plist={
-            "CFBundleShortVersionString": "0.1.0",
+            "CFBundleShortVersionString": VERSION,
+            "CFBundleVersion": VERSION,
             "NSMicrophoneUsageDescription":
                 "Sermon Translator listens to the sermon audio to translate it live.",
             "NSLocalNetworkUsageDescription":
