@@ -4,22 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sermon Translator — live Korean → English sermon captions</title>
-<meta name="description" content="Free desktop app for churches: live Korean to English sermon translation on your projector and congregants' phones.">
+<meta name="description" content="Free desktop app for churches: live Korean to English sermon translation on your projector and congregants' phones. 교회를 위한 실시간 설교 통역 앱.">
 <style>
   :root { --ink: #14171c; --muted: #5b6372; --line: #e3e6eb; --bg: #fafbfc; --card: #fff; --accent: #2563eb; --accent-ink: #fff; --soft: #eef3fd; --warn-bg: #fff7e6; --warn: #8a5a00; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; color: var(--ink); background: var(--bg); }
+  html[lang=ko] body { word-break: keep-all; overflow-wrap: anywhere; }  /* don't split Korean words across lines */
   a { color: var(--accent); }
   .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
   header.top { border-bottom: 1px solid var(--line); background: var(--card); }
-  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
-  .brand { font-weight: 700; font-size: 18px; }
+  header.top .wrap { display: flex; align-items: center; gap: 22px; height: 60px; }
+  .brand { font-weight: 700; font-size: 18px; margin-right: auto; }
   header.top nav a { margin-left: 22px; color: var(--muted); text-decoration: none; font-size: 15px; }
   header.top nav a:hover { color: var(--ink); }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 99px; padding: 2px; background: var(--bg); }
+  .lang button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted); padding: 4px 11px; border-radius: 99px; cursor: pointer; }
+  .lang button[aria-pressed=true] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px #14171c1f; }
+  .lang button:focus-visible { outline: 2px solid var(--accent); }
 
   .hero { padding-top: 64px; padding-bottom: 36px; text-align: center; }
-  .hero h1 { font-size: clamp(30px, 4.6vw, 46px); line-height: 1.15; margin: 0 0 12px; letter-spacing: -.01em; }
-  .hero .ko { font-size: 18px; color: var(--muted); margin: 0 0 6px; }
+  .hero h1 { font-size: clamp(30px, 4.6vw, 46px); line-height: 1.2; margin: 0 0 12px; letter-spacing: -.01em; }
+  .hero .kicker { font-size: 18px; color: var(--muted); margin: 0 0 6px; }
   .hero p.lead { font-size: 19px; color: var(--muted); max-width: 680px; margin: 0 auto 30px; }
   .primary-dl { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 15px 30px; border-radius: 12px;
     background: var(--accent); color: var(--accent-ink); text-decoration: none; font-weight: 600; font-size: 18px; box-shadow: 0 6px 20px #2563eb33; }
@@ -36,7 +41,7 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; display: flex; flex-direction: column; }
   .card.recommended { border-color: var(--accent); box-shadow: 0 0 0 3px var(--soft); }
   .card h3 { margin: 0 0 4px; font-size: 19px; }
-  .card .tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--soft); padding: 2px 8px; border-radius: 99px; margin-bottom: 8px; }
+  .card .tag { align-self: flex-start; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--soft); padding: 2px 8px; border-radius: 99px; margin-bottom: 8px; }
   .card p { color: var(--muted); font-size: 15px; margin: 0 0 16px; flex: 1; }
   .card .dl { display: block; text-align: center; padding: 11px; border-radius: 10px; border: 1px solid var(--accent); color: var(--accent); text-decoration: none; font-weight: 600; }
   .card.recommended .dl { background: var(--accent); color: var(--accent-ink); }
@@ -53,8 +58,8 @@
   .steps { counter-reset: step; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
   .steps li { counter-increment: step; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px 16px 58px; position: relative; }
   .steps li::before { content: counter(step); position: absolute; left: 18px; top: 15px; width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
-  .steps b { display: block; }
-  .steps span { color: var(--muted); font-size: 15px; }
+  .steps .step-title { display: block; font-weight: 700; }
+  .steps .step-body { color: var(--muted); font-size: 15px; }
   .note { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 12px 16px; font-size: 14px; margin-top: 18px; }
   table.modes { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 15px; }
   table.modes th, table.modes td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -65,6 +70,8 @@
     header.top nav { display: none; }
     .hero { padding-top: 40px; }
     .hero p.lead { font-size: 17px; }
+    table.modes { font-size: 14px; }
+    table.modes th, table.modes td { padding: 10px 8px; }
   }
 </style>
 </head>
@@ -72,97 +79,103 @@
 <header class="top">
   <div class="wrap">
     <div class="brand">Sermon Translator</div>
-    <nav><a href="#download">Download</a><a href="#install">Install</a><a href="#how">How it works</a><a href="https://github.com/Solargrasp/sermon-translator">Source code</a></nav>
+    <nav>
+      <a href="#download" data-i18n="nav.download">Download</a><a href="#install" data-i18n="nav.install">Install</a><a href="#how" data-i18n="nav.how">How it works</a><a href="https://github.com/Solargrasp/sermon-translator" data-i18n="nav.source">Source code</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language / 언어">
+      <button type="button" data-lang="ko" lang="ko" aria-pressed="false">한국어</button>
+      <button type="button" data-lang="en" lang="en" aria-pressed="true">English</button>
+    </div>
   </div>
 </header>
 
 <main>
   <div class="hero wrap">
-    <p class="ko">실시간 설교 통역 · 한국어 → 영어</p>
-    <h1>Live English captions for Korean sermons</h1>
-    <p class="lead">A free desktop app for churches. It listens to the sermon and shows English captions on your projector and on congregants' phones, a few seconds behind the pastor.</p>
+    <p class="kicker" data-i18n="hero.kicker">실시간 설교 통역 · 한국어 → 영어</p>
+    <h1 data-i18n="hero.title">Live English captions for Korean sermons</h1>
+    <p class="lead" data-i18n="hero.lead">A free desktop app for churches. It listens to the sermon and shows English captions on your projector and on congregants' phones, a few seconds behind the pastor.</p>
     <a class="primary-dl" id="mainDownload" href="#download" aria-disabled="false">
-      <span id="mainLabel">Download</span>
-      <small id="mainSub">Windows and Mac</small>
+      <span id="mainLabel"></span>
+      <small id="mainSub"></small>
     </a>
     <div class="version" id="versionLine"></div>
-    <div class="other"><a href="#download">Other downloads</a></div>
-    <img src="img/two-screens.png" alt="The operator's laptop showing Korean and English captions with controls, next to a projector screen showing large English captions">
+    <div class="other"><a href="#download" data-i18n="hero.other">Other downloads</a></div>
+    <img src="img/two-screens.png" data-i18n-alt="hero.alt" alt="The operator's laptop showing Korean and English captions with controls, next to a projector screen showing large English captions">
   </div>
 
   <section id="download">
     <div class="wrap">
-      <h2>Download</h2>
-      <p class="sub">Choose the version for the computer that will run the translation. The congregation's phones don't need to install anything.</p>
+      <h2 data-i18n="dl.title">Download</h2>
+      <p class="sub" data-i18n="dl.sub">Choose the version for the computer that will run the translation. The congregation's phones don't need to install anything.</p>
       <div class="cards">
-        <div class="card" id="card-win">
-          <span class="tag">Most Windows PCs</span>
-          <h3>Windows</h3>
-          <p>Works on any Windows 10 or 11 PC. Speech recognition runs on the processor. On a slower laptop, use Full Cloud mode.</p>
-          <a class="dl" data-asset="SermonTranslator-Setup.exe" href="https://github.com/Solargrasp/sermon-translator/releases/latest/download/SermonTranslator-Setup.exe">Download for Windows</a>
+        <div class="card" id="card-win" data-kind="win">
+          <span class="tag" data-i18n="win.tag">Most Windows PCs</span>
+          <h3 data-i18n="win.title">Windows</h3>
+          <p data-i18n="win.body">Works on any Windows 10 or 11 PC. Speech recognition runs on the processor. On a slower laptop, use Full Cloud mode.</p>
+          <a class="dl" data-i18n="win.button" href="https://github.com/Solargrasp/sermon-translator/releases/latest/download/SermonTranslator-Setup.exe">Download for Windows</a>
           <div class="size" data-size="SermonTranslator-Setup.exe"></div>
         </div>
-        <div class="card" id="card-nvidia">
-          <span class="tag">Windows + NVIDIA graphics</span>
-          <h3>Windows, NVIDIA edition</h3>
-          <p>For PCs with an NVIDIA GeForce or RTX card. Includes GPU support for much faster speech recognition. Larger download.</p>
-          <a class="dl" data-asset="SermonTranslator-NVIDIA-Setup.exe" href="https://github.com/Solargrasp/sermon-translator/releases/latest/download/SermonTranslator-NVIDIA-Setup.exe">Download NVIDIA edition</a>
+        <div class="card" id="card-nvidia" data-kind="nvidia">
+          <span class="tag" data-i18n="nvidia.tag">Windows + NVIDIA graphics</span>
+          <h3 data-i18n="nvidia.title">Windows, NVIDIA edition</h3>
+          <p data-i18n="nvidia.body">For PCs with an NVIDIA GeForce or RTX card. Includes GPU support for much faster speech recognition. Larger download.</p>
+          <a class="dl" data-i18n="nvidia.button" href="https://github.com/Solargrasp/sermon-translator/releases/latest/download/SermonTranslator-NVIDIA-Setup.exe">Download NVIDIA edition</a>
           <div class="size" data-size="SermonTranslator-NVIDIA-Setup.exe"></div>
         </div>
-        <div class="card" id="card-mac">
-          <span class="tag">Apple Silicon</span>
-          <h3>Mac</h3>
-          <p>For Macs with an M1, M2, M3 or newer chip (Apple menu → About This Mac shows "Chip"). Intel Macs are not supported.</p>
-          <a class="dl" data-asset="SermonTranslator-mac.dmg" href="https://github.com/Solargrasp/sermon-translator/releases/latest/download/SermonTranslator-mac.dmg">Download for Mac</a>
+        <div class="card" id="card-mac" data-kind="mac">
+          <span class="tag" data-i18n="mac.tag">Apple Silicon</span>
+          <h3 data-i18n="mac.title">Mac</h3>
+          <p data-i18n="mac.body">For Macs with an M1, M2, M3 or newer chip (Apple menu → About This Mac shows "Chip"). Intel Macs are not supported.</p>
+          <a class="dl" data-i18n="mac.button" href="https://github.com/Solargrasp/sermon-translator/releases/latest/download/SermonTranslator-mac.dmg">Download for Mac</a>
           <div class="size" data-size="SermonTranslator-mac.dmg"></div>
         </div>
       </div>
-      <div class="note" id="noRelease" hidden>The first version hasn't been published yet. Please check back soon.</div>
+      <div class="note" id="noRelease" hidden data-i18n="dl.none">The first version hasn't been published yet. Please check back soon.</div>
     </div>
   </section>
 
   <section id="install">
     <div class="wrap">
-      <h2>Install and first run</h2>
-      <p class="sub">About 10 minutes, once. Do it a day before your first service.</p>
+      <h2 data-i18n="install.title">Install and first run</h2>
+      <p class="sub" data-i18n="install.sub">About 10 minutes, once. Do it a day before your first service.</p>
       <ol class="steps">
-        <li><b>Open the downloaded file.</b>
-          <span><b style="display:inline">Windows:</b> if a blue "Windows protected your PC" box appears, click <i>More info</i> → <i>Run anyway</i>.
-          <b style="display:inline">Mac:</b> open the .dmg and drag Sermon Translator into Applications. The first time, right-click the app → <i>Open</i> → <i>Open</i>.</span></li>
-        <li><b>Allow the microphone and the network.</b>
-          <span>The app listens to the sermon audio. Allow it on <i>private networks</i> when Windows asks, so phones on your church Wi-Fi can follow along.</span></li>
-        <li><b>Add your Anthropic API key (Hybrid mode).</b>
-          <span>Create a key at <a href="https://console.anthropic.com">console.anthropic.com</a>, then paste it into the app's <i>API keys</i> tab. It's stored securely on your computer. For fully offline use, install <a href="https://ollama.com">Ollama</a> and choose <i>Full Local</i> mode instead.</span></li>
-        <li><b>Press Start once to download the speech model.</b>
-          <span>The first start downloads about 1.5 GB. After that it starts in seconds.</span></li>
-        <li><b>Add your church's names to the Glossary.</b>
-          <span>Church name, pastors' names, ministries. Tick <i>Exact</i> for names that must always be spelled your way. You can also import a spreadsheet.</span></li>
+        <li><span class="step-title" data-i18n="s1.title">Open the downloaded file.</span>
+          <span class="step-body" data-i18n="s1.body"><b>Windows:</b> if a blue "Windows protected your PC" box appears, click <i>More info</i> → <i>Run anyway</i>.
+          <b>Mac:</b> open the .dmg and drag Sermon Translator into Applications. The first time, right-click the app → <i>Open</i> → <i>Open</i>.</span></li>
+        <li><span class="step-title" data-i18n="s2.title">Allow the microphone and the network.</span>
+          <span class="step-body" data-i18n="s2.body">The app listens to the sermon audio. Allow it on <i>private networks</i> when Windows asks, so phones on your church Wi-Fi can follow along.</span></li>
+        <li><span class="step-title" data-i18n="s3.title">Add your Anthropic API key (Hybrid mode).</span>
+          <span class="step-body" data-i18n="s3.body">Create a key at <a href="https://console.anthropic.com">console.anthropic.com</a>, then paste it into the app's <i>API keys</i> tab. It's stored securely on your computer. For fully offline use, install <a href="https://ollama.com">Ollama</a> and choose <i>Full Local</i> mode instead.</span></li>
+        <li><span class="step-title" data-i18n="s4.title">Press Start once to download the speech model.</span>
+          <span class="step-body" data-i18n="s4.body">The first start downloads about 1.5 GB. After that it starts in seconds.</span></li>
+        <li><span class="step-title" data-i18n="s5.title">Add your church's names to the Glossary.</span>
+          <span class="step-body" data-i18n="s5.body">Church name, pastors' names, ministries. Tick <i>Exact</i> for names that must always be spelled your way. You can also import a spreadsheet.</span></li>
       </ol>
-      <div class="note">For the best accuracy, connect the sound desk's output to the computer instead of using the laptop's built-in microphone.</div>
+      <div class="note" data-i18n="install.note">For the best accuracy, connect the sound desk's output to the computer instead of using the laptop's built-in microphone.</div>
     </div>
   </section>
 
   <section id="how">
     <div class="wrap">
-      <h2>How it works</h2>
-      <p class="sub">Speech recognition runs on your computer; translation uses the mode you choose.</p>
+      <h2 data-i18n="how.title">How it works</h2>
+      <p class="sub" data-i18n="how.sub">Choose how much runs on your own computer and how much in the cloud.</p>
       <table class="modes">
-        <thead><tr><th>Mode</th><th>Speech recognition</th><th>Translation</th><th>Internet</th></tr></thead>
+        <thead><tr><th data-i18n="t.mode">Mode</th><th data-i18n="t.asr">Speech recognition</th><th data-i18n="t.mt">Translation</th><th data-i18n="t.net">Internet</th></tr></thead>
         <tbody>
-          <tr><td><b>Hybrid</b> (recommended)</td><td>On your computer (Whisper)</td><td>Claude by Anthropic</td><td>Text only</td></tr>
-          <tr><td><b>Full Local</b></td><td>On your computer (Whisper)</td><td>On your computer (Ollama)</td><td>Not needed</td></tr>
-          <tr><td><b>Full Cloud</b></td><td>Cloud (OpenAI)</td><td>Claude by Anthropic</td><td>Audio + text</td></tr>
+          <tr><td data-i18n="t.hybrid"><b>Hybrid</b> (recommended)</td><td data-i18n="t.onpc_whisper">On your computer (Whisper)</td><td data-i18n="t.claude">Claude by Anthropic</td><td data-i18n="t.textonly">Text only</td></tr>
+          <tr><td><b>Full Local</b></td><td data-i18n="t.onpc_whisper">On your computer (Whisper)</td><td data-i18n="t.onpc_ollama">On your computer (Ollama)</td><td data-i18n="t.notneeded">Not needed</td></tr>
+          <tr><td><b>Full Cloud</b></td><td data-i18n="t.cloud">Cloud (OpenAI)</td><td data-i18n="t.claude">Claude by Anthropic</td><td data-i18n="t.audiotext">Audio + text</td></tr>
         </tbody>
       </table>
       <div class="features" style="margin-top:34px">
-        <div class="feature"><h3>Projector screen</h3><p>Press Windows + P → Extend. Large, clean captions on the projector; all controls stay on your laptop. Blank the screen with one key during prayer.</p></div>
-        <div class="feature"><h3>Phones</h3><p>Congregants scan a QR code and follow on their own phone, with adjustable text size. Nothing to install.</p></div>
-        <div class="feature"><h3>Your church's words</h3><p>A glossary for names and church terms (목사님 → Pastor, 권사님 → Kwonsa). Exact terms are always spelled your way.</p></div>
-        <div class="feature"><h3>Transcripts and costs</h3><p>Every service is saved as a Korean + English transcript. A separate page shows what each service cost.</p></div>
+        <div class="feature"><h3 data-i18n="f1.title">Projector screen</h3><p data-i18n="f1.body">Press Windows + P → Extend. Large, clean captions on the projector; all controls stay on your laptop. Blank the screen with one key during prayer.</p></div>
+        <div class="feature"><h3 data-i18n="f2.title">Phones</h3><p data-i18n="f2.body">Congregants scan a QR code and follow on their own phone, with adjustable text size. Nothing to install.</p></div>
+        <div class="feature"><h3 data-i18n="f3.title">Your church's words</h3><p data-i18n="f3.body">A glossary for names and church terms (목사님 → Pastor, 권사님 → Kwonsa). Exact terms are always spelled your way.</p></div>
+        <div class="feature"><h3 data-i18n="f4.title">Transcripts and costs</h3><p data-i18n="f4.body">Every service is saved as a Korean + English transcript. A separate page shows what each service cost.</p></div>
       </div>
       <div class="shots">
-        <figure><img src="img/glossary-editor.png" alt="Glossary editor with Korean, English and Japanese columns and Exact checkboxes" loading="lazy"><figcaption>Glossary editor</figcaption></figure>
-        <figure><img src="img/phone.png" alt="Phone showing live English captions with Korean underneath" loading="lazy"><figcaption>On a phone</figcaption></figure>
+        <figure><img src="img/glossary-editor.png" data-i18n-alt="shot1.alt" alt="Glossary editor with Korean, English and Japanese columns and Exact checkboxes" loading="lazy"><figcaption data-i18n="shot1.cap">Glossary editor</figcaption></figure>
+        <figure><img src="img/phone.png" data-i18n-alt="shot2.alt" alt="Phone showing live English captions with Korean underneath" loading="lazy"><figcaption data-i18n="shot2.cap">On a phone</figcaption></figure>
       </div>
     </div>
   </section>
@@ -170,21 +183,100 @@
 
 <footer>
   <div class="wrap">
-    Sermon Translator · <a href="https://github.com/Solargrasp/sermon-translator">Source code and issues on GitHub</a> ·
-    <a href="https://github.com/Solargrasp/sermon-translator/releases">All versions</a>
+    Sermon Translator · <a href="https://github.com/Solargrasp/sermon-translator" data-i18n="foot.source">Source code and issues on GitHub</a> ·
+    <a href="https://github.com/Solargrasp/sermon-translator/releases" data-i18n="foot.all">All versions</a>
   </div>
 </footer>
 
 <script>
 const REPO = "Solargrasp/sermon-translator";
 const $ = (id) => document.getElementById(id);
-const fmtSize = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
 
-// Suggest the right download for this visitor's computer.
+// ---------- Korean text (English is the page's own text) ----------
+// Windows/Mac wording matches what Korean-language systems actually show.
+const KO = {
+  "title": "Sermon Translator — 한국어 설교 실시간 영어 자막",
+  "nav.download": "다운로드", "nav.install": "설치 방법", "nav.how": "작동 방식", "nav.source": "소스 코드",
+  "hero.kicker": "Live sermon translation · Korean → English",
+  "hero.title": "한국어 설교를 실시간 영어 자막으로",
+  "hero.lead": "교회를 위한 무료 데스크톱 앱입니다. 설교를 듣고, 목사님 말씀보다 몇 초 뒤에 프로젝터와 성도님들의 휴대폰에 영어 자막을 띄워 줍니다.",
+  "hero.other": "다른 버전 다운로드",
+  "hero.alt": "한국어와 영어 자막, 조작 버튼이 보이는 운영자 노트북 화면과 큰 영어 자막이 나오는 프로젝터 화면",
+  "dl.title": "다운로드",
+  "dl.sub": "번역을 실행할 컴퓨터에 맞는 버전을 선택하세요. 성도님들의 휴대폰에는 아무것도 설치할 필요가 없습니다.",
+  "dl.none": "아직 첫 버전이 공개되지 않았습니다. 곧 다시 확인해 주세요.",
+  "win.tag": "대부분의 Windows PC", "win.title": "Windows",
+  "win.body": "Windows 10 또는 11이 설치된 모든 PC에서 작동합니다. 음성 인식은 프로세서(CPU)에서 실행됩니다. 사양이 낮은 노트북이라면 Full Cloud 모드를 사용하세요.",
+  "win.button": "Windows용 다운로드",
+  "nvidia.tag": "Windows + NVIDIA 그래픽카드", "nvidia.title": "Windows NVIDIA 버전",
+  "nvidia.body": "NVIDIA GeForce 또는 RTX 그래픽카드가 있는 PC용입니다. GPU 지원이 들어 있어 음성 인식이 훨씬 빠릅니다. 파일 크기는 더 큽니다.",
+  "nvidia.button": "NVIDIA 버전 다운로드",
+  "mac.tag": "Apple Silicon", "mac.title": "Mac",
+  "mac.body": "M1, M2, M3 이상의 칩이 탑재된 Mac용입니다(Apple 메뉴 → 이 Mac에 관하여에서 '칩' 항목 확인). Intel 프로세서 Mac은 지원하지 않습니다.",
+  "mac.button": "Mac용 다운로드",
+  "install.title": "설치 및 처음 실행",
+  "install.sub": "처음 한 번만 하면 되고, 10분 정도 걸립니다. 첫 예배 하루 전에 미리 해 두세요.",
+  "s1.title": "내려받은 파일을 여세요.",
+  "s1.body": "<b>Windows:</b> 파란색 'Windows의 PC 보호' 창이 나타나면 <i>추가 정보</i> → <i>실행</i>을 클릭하세요. <b>Mac:</b> .dmg 파일을 열고 Sermon Translator를 '응용 프로그램' 폴더로 끌어다 놓으세요. 처음 실행할 때는 앱을 오른쪽 클릭 → <i>열기</i> → <i>열기</i>를 선택하세요.",
+  "s2.title": "마이크와 네트워크 사용을 허용하세요.",
+  "s2.body": "앱이 설교 음성을 듣습니다. Windows에서 물어보면 <i>개인 네트워크</i>에서 허용해 주세요. 그래야 교회 Wi-Fi에 연결된 휴대폰에서 자막을 볼 수 있습니다.",
+  "s3.title": "Anthropic API 키를 입력하세요 (Hybrid 모드).",
+  "s3.body": "<a href=\"https://console.anthropic.com\">console.anthropic.com</a>에서 키를 만든 뒤, 앱의 <i>API keys</i> 탭에 붙여 넣으세요. 키는 컴퓨터에 안전하게 저장됩니다. 인터넷 없이 사용하려면 <a href=\"https://ollama.com\">Ollama</a>를 설치하고 <i>Full Local</i> 모드를 선택하세요.",
+  "s4.title": "Start를 한 번 눌러 음성 인식 모델을 내려받으세요.",
+  "s4.body": "처음 시작할 때 약 1.5GB를 내려받습니다. 그다음부터는 몇 초 만에 시작됩니다.",
+  "s5.title": "교회에서 쓰는 이름과 용어를 Glossary(용어집)에 추가하세요.",
+  "s5.body": "교회 이름, 목사님 성함, 부서와 사역 이름 등을 넣으세요. 항상 정해진 표기로 나와야 하는 이름은 <i>Exact</i>에 체크하세요. 스프레드시트(CSV)에서 한꺼번에 가져올 수도 있습니다.",
+  "install.note": "가장 정확하게 인식하려면 노트북 내장 마이크 대신 음향 콘솔(믹서)의 출력을 컴퓨터에 연결하세요.",
+  "how.title": "작동 방식",
+  "how.sub": "어디까지 내 컴퓨터에서 처리하고 어디부터 클라우드를 쓸지, 모드로 선택할 수 있습니다.",
+  "t.mode": "모드", "t.asr": "음성 인식", "t.mt": "번역", "t.net": "인터넷",
+  "t.hybrid": "<b>Hybrid</b> (추천)", "t.onpc_whisper": "내 컴퓨터 (Whisper)", "t.onpc_ollama": "내 컴퓨터 (Ollama)",
+  "t.claude": "Anthropic Claude", "t.cloud": "클라우드 (OpenAI)",
+  "t.textonly": "텍스트만 전송", "t.notneeded": "필요 없음", "t.audiotext": "음성 + 텍스트 전송",
+  "f1.title": "프로젝터 화면",
+  "f1.body": "Windows + P → '확장'을 선택하세요. 프로젝터에는 크고 깔끔한 자막만 나오고, 모든 조작은 노트북에서 합니다. 기도 시간에는 키 하나로 자막을 가릴 수 있습니다.",
+  "f2.title": "휴대폰",
+  "f2.body": "성도님들은 QR 코드를 찍어 자기 휴대폰으로 자막을 보고, 글자 크기도 조절할 수 있습니다. 따로 설치할 것은 없습니다.",
+  "f3.title": "우리 교회 용어",
+  "f3.body": "이름과 교회 용어를 위한 용어집이 있습니다 (목사님 → Pastor, 권사님 → Kwonsa). Exact로 지정한 용어는 항상 정해 둔 표기 그대로 나옵니다.",
+  "f4.title": "녹취록과 비용",
+  "f4.body": "모든 예배는 한국어 + 영어 녹취록으로 저장됩니다. 별도 페이지에서 예배마다 든 비용을 확인할 수 있습니다.",
+  "shot1.cap": "용어집 편집기", "shot1.alt": "한국어, 영어, 일본어 칸과 Exact 체크박스가 있는 용어집 편집기",
+  "shot2.cap": "휴대폰 화면", "shot2.alt": "영어 자막과 그 아래 한국어가 보이는 휴대폰 화면",
+  "foot.source": "소스 코드 및 문의 (GitHub)", "foot.all": "모든 버전",
+};
+
+// Text that the script fills in.
+const DYN = {
+  en: {
+    "main.generic": "Download", "main.win": "Download for Windows", "main.nvidia": "Download NVIDIA edition", "main.mac": "Download for Mac",
+    "sub.generic": "Windows and Mac", "sub.win": "Windows 10 / 11", "sub.nvidia": "Windows with NVIDIA graphics",
+    "sub.mac": "Apple Silicon Mac", "sub.phone": "Install on the church computer, not a phone", "sub.soon": "Coming soon",
+    "recommended": "Recommended for this computer",
+    "version": (v, date) => `Version ${v} · released ${date} · free`,
+  },
+  ko: {
+    "main.generic": "다운로드", "main.win": "Windows용 다운로드", "main.nvidia": "NVIDIA 버전 다운로드", "main.mac": "Mac용 다운로드",
+    "sub.generic": "Windows 및 Mac", "sub.win": "Windows 10 / 11", "sub.nvidia": "NVIDIA 그래픽카드가 있는 Windows",
+    "sub.mac": "Apple Silicon Mac", "sub.phone": "휴대폰이 아닌 교회 컴퓨터에 설치하세요", "sub.soon": "곧 공개됩니다",
+    "recommended": "이 컴퓨터에 추천",
+    "version": (v, date) => `버전 ${v} · ${date} 출시 · 무료`,
+  },
+};
+
+let lang = "en";
+let release = null;      // latest published release, or "none"
+const EN = new Map();    // element -> original English
+document.querySelectorAll("[data-i18n]").forEach((el) => EN.set(el, el.innerHTML));
+document.querySelectorAll("[data-i18n-alt]").forEach((el) => EN.set(el, el.alt));
+const EN_TITLE = document.title;
+
+// ---------- which download fits this visitor ----------
 function detect() {
   const ua = navigator.userAgent;
   const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
-  if (/Mac/i.test(platform) || /Macintosh/.test(ua)) return /iPhone|iPad/.test(ua) ? "phone" : "mac";
+  if (/iPhone|iPad|Android/i.test(ua)) return "phone";
+  if (/Mac/i.test(platform) || /Macintosh/.test(ua)) return "mac";
   if (/Win/i.test(platform)) {
     try {  // the browser can usually tell us the graphics card
       const gl = document.createElement("canvas").getContext("webgl");
@@ -194,44 +286,77 @@ function detect() {
     } catch (e) {}
     return "win";
   }
-  if (/Android|iPhone|iPad/i.test(ua)) return "phone";
   return "other";
 }
-
 const choice = detect();
-const pick = { win: "card-win", nvidia: "card-nvidia", mac: "card-mac" }[choice];
-if (pick) {
-  const card = $(pick);
-  card.classList.add("recommended");
-  const tag = card.querySelector(".tag");
-  tag.textContent = "Recommended for this computer";
-  const link = card.querySelector(".dl");
-  $("mainDownload").href = link.href;
-  $("mainLabel").textContent = link.textContent;
-  $("mainSub").textContent = { win: "Windows 10 / 11", nvidia: "Windows with NVIDIA graphics", mac: "Apple Silicon Mac" }[choice];
-} else {
-  $("mainSub").textContent = choice === "phone" ? "Install on the church computer, not a phone" : "Windows and Mac";
+
+function render() {
+  const d = DYN[lang];
+  document.documentElement.lang = lang;
+  document.title = lang === "ko" ? KO.title : EN_TITLE;
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    el.innerHTML = lang === "ko" ? (KO[el.dataset.i18n] ?? EN.get(el)) : EN.get(el);
+  });
+  document.querySelectorAll("[data-i18n-alt]").forEach((el) => {
+    el.alt = lang === "ko" ? (KO[el.dataset.i18nAlt] ?? EN.get(el)) : EN.get(el);
+  });
+  document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+
+  // Recommended download
+  const card = document.querySelector(`.card[data-kind="${choice}"]`);
+  document.querySelectorAll(".card").forEach((c) => c.classList.toggle("recommended", c === card));
+  if (card) {
+    card.querySelector(".tag").textContent = d.recommended;
+    $("mainDownload").href = card.querySelector(".dl").getAttribute("href") || "#download";
+    $("mainLabel").textContent = d["main." + choice];
+    $("mainSub").textContent = d["sub." + choice];
+  } else {
+    $("mainLabel").textContent = d["main.generic"];
+    $("mainSub").textContent = d[choice === "phone" ? "sub.phone" : "sub.generic"];
+  }
+
+  // Release info
+  if (release === "none") {
+    $("noRelease").hidden = false;
+    $("mainDownload").setAttribute("aria-disabled", "true");
+    $("mainSub").textContent = d["sub.soon"];
+    document.querySelectorAll(".card .dl").forEach((a) => { a.removeAttribute("href"); a.style.opacity = .5; });
+  } else if (release) {
+    const date = new Date(release.published_at).toLocaleDateString(lang === "ko" ? "ko-KR" : "en-US",
+      { year: "numeric", month: "long", day: "numeric" });
+    $("versionLine").textContent = d.version(release.tag_name.replace(/^v/, ""), date);
+  }
 }
 
+function setLang(next, remember) {
+  lang = next === "ko" ? "ko" : "en";
+  if (remember) try { localStorage.setItem("lang", lang); } catch (e) {}
+  const url = new URL(location.href);
+  if (remember) { url.searchParams.set("lang", lang); history.replaceState(null, "", url); }
+  render();
+}
+document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang, true)));
+
+// Language: ?lang=ko link > the visitor's earlier choice > browser language.
+const fromUrl = new URLSearchParams(location.search).get("lang");
+let saved = null;
+try { saved = localStorage.getItem("lang"); } catch (e) {}
+const browserKo = (navigator.languages || [navigator.language]).some((l) => /^ko\b/i.test(l || ""));
+setLang(fromUrl || saved || (browserKo ? "ko" : "en"), false);
+
 // Version and file sizes from the latest published release.
+const fmtSize = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
 fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
   .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
   .then((rel) => {
-    const date = new Date(rel.published_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
-    $("versionLine").textContent = `Version ${rel.tag_name.replace(/^v/, "")} · released ${date} · free`;
+    release = rel;
     for (const a of rel.assets) {
       const el = document.querySelector(`[data-size="${a.name}"]`);
       if (el) el.textContent = fmtSize(a.size);
     }
+    render();
   })
-  .catch((status) => {
-    if (status === 404) {  // nothing published yet
-      $("noRelease").hidden = false;
-      $("mainDownload").setAttribute("aria-disabled", "true");
-      $("mainSub").textContent = "Coming soon";
-      document.querySelectorAll(".card .dl").forEach((a) => { a.removeAttribute("href"); a.style.opacity = .5; });
-    }
-  });
+  .catch((status) => { if (status === 404) { release = "none"; render(); } });
 </script>
 </body>
 </html>
