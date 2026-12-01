@@ -44,6 +44,12 @@ def self_test() -> int:
             importlib.import_module(name)
         except Exception as e:  # sounddevice raises OSError if PortAudio is missing
             failed.append(f"{name}: {e!r}")
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        from .asr.local_whispercpp import bundled_dir
+
+        folder = bundled_dir()
+        if folder is None or not (folder / "ggml-vulkan.dll").exists():
+            failed.append("whisper.cpp (graphics-card speech recognition) missing from the build")
     from .server import WEB_DIR
 
     if not (WEB_DIR / "operator.html").exists():

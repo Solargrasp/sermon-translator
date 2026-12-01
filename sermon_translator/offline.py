@@ -189,13 +189,14 @@ class DownloadJob:
 
                     cache = Path(constants.HF_HUB_CACHE)
                     start = folder_size(cache)
+                    size = _speech_size(settings)
                     stop = threading.Event()
 
                     def watch():  # estimate progress from how much has arrived on disk
                         while not stop.wait(1.0):
                             got = folder_size(cache) - start
-                            progress("Downloading speech recognition model (about 1.6 GB)…",
-                                     max(0.0, min(0.99, got / SIZES["speech"])))
+                            progress(f"Downloading speech recognition model (about {size / 1e9:.1f} GB)…",
+                                     max(0.0, min(0.99, got / size)))
 
                     threading.Thread(target=watch, daemon=True).start()
                     try:
@@ -218,13 +219,22 @@ class DownloadJob:
                       error=f"The download didn't finish ({e}). Check the internet connection.")
 
 
+def _speech_size(settings) -> float:
+    try:
+        from .asr import speech_model_size
+
+        return speech_model_size(settings)
+    except Exception:
+        return SIZES["speech"]
+
+
 def status(settings, job: DownloadJob) -> dict:
     from .asr import speech_model_ready
 
     return {
         "ollama": locate(settings),
         "speech_ready": settings.asr_backend != "local" or speech_model_ready(settings),
-        "sizes": {"speech": SIZES["speech"], "ollama": SIZES["ollama"][os_key()], "model": SIZES["model"]},
+        "sizes": {"speech": _speech_size(settings), "ollama": SIZES["ollama"][os_key()], "model": SIZES["model"]},
         "computer": {"windows": "Windows", "macos": "Mac", "linux": "Linux"}[os_key()],
         "job": job.snapshot(),
     }

@@ -72,7 +72,7 @@ log = logging.getLogger(__name__)
 MODES: dict[str, tuple[str, str]] = {
     "hybrid": ("local", "claude"),   # default: Whisper on this computer, Claude in the cloud
     "local": ("local", "ollama"),    # fully offline
-    "cloud": ("openai", "claude"),   # nothing heavy runs on this computer
+    "cloud": ("cloud", "claude"),    # nothing heavy runs on this computer
 }
 
 LANGUAGE_NAMES = {"en": "English", "ja": "Japanese", "ko": "Korean"}
@@ -92,7 +92,12 @@ class Settings:
 
     # Speech recognition
     local_asr_model: str = "large-v3-turbo"
+    # Windows: "auto" picks NVIDIA CUDA (NVIDIA edition), else any graphics card via whisper.cpp
+    # (AMD, Intel Arc, NVIDIA), else the processor. "faster-whisper" / "whisper.cpp" force one.
+    local_asr_engine: str = "auto"
+    cloud_asr_provider: str = "openai"   # Full Cloud speech recognition: "openai" or "elevenlabs"
     cloud_asr_model: str = "gpt-4o-transcribe"
+    elevenlabs_model: str = "scribe_v2"
 
     # Translation
     claude_model: str = "claude-opus-5-5"
@@ -145,6 +150,10 @@ class Settings:
         self.present_lines = max(1, min(4, int(self.present_lines)))
         if self.present_size not in ("S", "M", "L", "XL"):
             self.present_size = "M"
+        if self.local_asr_engine not in ("auto", "faster-whisper", "whisper.cpp"):
+            self.local_asr_engine = "auto"
+        if self.cloud_asr_provider not in ("openai", "elevenlabs"):
+            self.cloud_asr_provider = "openai"
         if self.claude_effort not in ("low", "medium", "high", "xhigh", "max"):
             self.claude_effort = "low"
 

@@ -30,7 +30,9 @@ CLAUDE_PRICES: dict[str, dict[str, float]] = {
     "claude-sonnet-5": {"input": 2.00, "output": 10.00},
 }
 # USD per audio minute (cloud speech recognition, Full Cloud mode).
-TRANSCRIBE_PRICES = {"gpt-4o-transcribe": 0.006, "gpt-4o-mini-transcribe": 0.003, "whisper-1": 0.006}
+TRANSCRIBE_PRICES = {"gpt-4o-transcribe": 0.006, "gpt-4o-mini-transcribe": 0.003, "whisper-1": 0.006,
+                     # ElevenLabs Scribe: about US$0.22 per hour of audio
+                     "scribe_v2": 0.22 / 60, "scribe_v3": 0.20 / 60, "scribe_v1": 0.40 / 60}
 
 
 def claude_cost(model: str, tokens: dict) -> float | None:

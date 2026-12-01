@@ -15,7 +15,8 @@ async function api(path, body) {
 
 function needs(st, settings) {
   const o = st.ollama;
-  const wantsOllama = settings.mode === "local" || settings.fallback_to_local;
+  // Offline backup only makes sense in Hybrid: in Full Cloud, no internet means no speech recognition either.
+  const wantsOllama = settings.mode === "local" || (settings.mode === "hybrid" && settings.fallback_to_local);
   return {
     speech: !st.speech_ready,
     ollama: wantsOllama && (!o.found || !o.model_ready),

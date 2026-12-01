@@ -7,6 +7,9 @@ $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true  # fail on pip/pyinstaller errors (PowerShell 7.3+)
 Set-Location (Join-Path $PSScriptRoot "..")
 
+# Graphics-card speech recognition (AMD/Intel/NVIDIA via Vulkan). Skipped if already built.
+pwsh -NoProfile -File packaging\build_whispercpp.ps1
+
 python -m venv .venv-build   # needs Python 3.11 or 3.12 on PATH
 .\.venv-build\Scripts\Activate.ps1
 python -m pip install --upgrade pip

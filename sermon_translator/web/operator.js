@@ -41,12 +41,14 @@ async function refresh() {
 
   const cm = $("claude_model");
   cm.replaceChildren(...state.claude_models.map((m) => { const o = el("option", "", m); o.value = m; return o; }));
-  for (const id of ["local_asr_model", "claude_model", "claude_effort", "ollama_model", "ollama_url",
+  for (const id of ["local_asr_model", "local_asr_engine", "claude_model", "claude_effort", "ollama_model", "ollama_url",
                     "silence_ms", "soft_max_seconds", "max_chunk_seconds"]) $(id).value = s[id];
   for (const id of ["fallback_to_local", "lan_access", "save_transcripts"]) $(id).checked = s[id];
   document.querySelector('[data-lang="ja"]').checked = s.target_langs.includes("ja");
 
-  for (const k of ["anthropic", "openai"]) {
+  renderKeysSummary(s);
+  $("cloud_asr_provider").value = s.cloud_asr_provider;
+  for (const k of ["anthropic", "openai", "elevenlabs"]) {
     const ks = $(`ks-${k}`);
     ks.textContent = state.keys[k] ? "✓ Key saved" : "No key saved";
     ks.className = "keystate " + (state.keys[k] ? "ok" : "missing");
@@ -107,8 +109,9 @@ $("startBtn").addEventListener("click", async () => {
     addWarning("Add an Anthropic API key (API keys tab), or switch to Full Local mode.");
     return;
   }
-  if (s.mode === "cloud" && !state.keys.openai) {
-    addWarning("Full Cloud mode needs an OpenAI API key for speech recognition.");
+  if (s.mode === "cloud" && !state.keys[s.cloud_asr_provider]) {
+    const name = s.cloud_asr_provider === "elevenlabs" ? "ElevenLabs" : "OpenAI";
+    addWarning(`Full Cloud mode is set to use ${name} for speech recognition, but no ${name} key is saved (API keys tab).`);
     return;
   }
   captions.clear();
@@ -121,6 +124,7 @@ $("saveSettings").addEventListener("click", async () => {
   const body = {
     target_langs: ["en", ...(document.querySelector('[data-lang="ja"]').checked ? ["ja"] : [])],
     local_asr_model: $("local_asr_model").value,
+    local_asr_engine: $("local_asr_engine").value,
     claude_model: $("claude_model").value,
     claude_effort: $("claude_effort").value,
     ollama_model: $("ollama_model").value.trim(),
@@ -149,13 +153,35 @@ $("testOllama").addEventListener("click", () => testTranslation("ollama"));
 
 $("saveKeys").addEventListener("click", async () => {
   const body = {};
-  for (const k of ["anthropic", "openai"]) {
+  for (const k of ["anthropic", "openai", "elevenlabs"]) {
     const v = $(`key-${k}`).value.trim();
     if (v) body[k] = v;
     $(`key-${k}`).value = "";
   }
   await api("/api/keys", body);
   await refresh();
+});
+
+// ---------- API keys: what's needed for the current mode ----------
+function renderKeysSummary(s) {
+  const k = state.keys;
+  const asrName = s.cloud_asr_provider === "elevenlabs" ? "ElevenLabs" : "OpenAI";
+  const need = { local: [], hybrid: ["anthropic"], cloud: ["anthropic", s.cloud_asr_provider] }[s.mode] || [];
+  const label = { anthropic: "Anthropic", openai: "OpenAI", elevenlabs: "ElevenLabs" };
+  const missing = need.filter((n) => !k[n]);
+  const modeName = { local: "Full Local", hybrid: "Hybrid", cloud: "Full Cloud" }[s.mode];
+  let text = `Current mode: ${modeName}. `;
+  if (!need.length) text += "No API keys needed: everything runs on this computer.";
+  else if (!missing.length) text += `All needed keys are saved (${need.map((n) => label[n]).join(" + ")}). ✓`;
+  else text += `Still needed: ${missing.map((n) => label[n]).join(" and ")}.`;
+  if (s.mode === "cloud") text += ` Speech recognition: ${asrName}.`;
+  $("keysSummary").textContent = text;
+  $("keysSummary").classList.toggle("warn-text", missing.length > 0);
+}
+
+$("cloud_asr_provider").addEventListener("change", async (e) => {
+  try { await api("/api/settings", { cloud_asr_provider: e.target.value }); await refresh(); }
+  catch (err) { addWarning(err.message); refresh(); }
 });
 
 // ---------- audience screen ----------

@@ -208,7 +208,10 @@ class PortableOllama:
                 exe.chmod(exe.stat().st_mode | 0o111)
             self.root.mkdir(parents=True, exist_ok=True)
             env = dict(os.environ, OLLAMA_MODELS=str(self.models_dir),
-                       OLLAMA_HOST=f"127.0.0.1:{OLLAMA_PORT}", OLLAMA_KEEP_ALIVE="60m")
+                       OLLAMA_HOST=f"127.0.0.1:{OLLAMA_PORT}", OLLAMA_KEEP_ALIVE="60m",
+                       # Let Ollama use AMD/Intel graphics cards through Vulkan where its regular
+                       # AMD support doesn't cover the card (e.g. Radeon RX 6700). Ignored if unsupported.
+                       OLLAMA_VULKAN="1")
             self.models_dir.mkdir(parents=True, exist_ok=True)
             flags = 0x08000000 if os_key() == "windows" else 0  # CREATE_NO_WINDOW: no console pops up
             log_file = open(self.root / "ollama.log", "ab")  # noqa: SIM115 - kept open for the process

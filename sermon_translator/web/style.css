@@ -194,3 +194,14 @@ header h1 .logo { vertical-align: -5px; margin-right: 9px; border-radius: 6px; }
 .offline-actions button small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .offline-actions button.primary small { color: #0b1220b3; }
 .offline-actions .cancel { align-self: flex-end; text-align: center; }
+
+/* ---- API keys tab ---- */
+.keys-summary { font-size: 13px; padding: 10px 12px; margin: 12px 0 4px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); }
+.keys-summary.warn-text { border-color: var(--warn); }
+.keycard { border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px 12px; margin-top: 12px; }
+.keyhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.keyhead h3 { margin: 12px 0 6px; }
+.keycard h4 { font-size: 13px; margin: 14px 0 4px; }
+.badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.badge.req { color: #062014; background: var(--good); }
+.badge.opt { color: var(--muted); border: 1px solid var(--line); }

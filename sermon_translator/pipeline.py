@@ -88,11 +88,26 @@ class Pipeline:
             self._glossary = glossary_mod.load()
             status = lambda msg: self._set_state("loading", msg)  # noqa: E731
 
-            asr_key = (s.asr_backend, s.local_asr_model, s.cloud_asr_model, s.source_lang)
+            asr_key = (s.asr_backend, s.local_asr_model, s.cloud_asr_provider, s.cloud_asr_model,
+                       s.elevenlabs_model, s.source_lang, getattr(s, "local_asr_engine", ""))
             if self._asr is None or self._asr_key != asr_key:
+                if self._asr is not None and hasattr(self._asr, "close"):
+                    self._asr.close()  # e.g. stop the previous graphics-card engine
                 self._asr = None
                 asr = self._asr_factory(s)
-                asr.load(status)
+                try:
+                    asr.load(status)
+                except Exception as e:
+                    fallback = getattr(asr, "fallback", None)
+                    if fallback is None:
+                        raise
+                    log.exception("speech engine failed; using fallback")
+                    self.emit({"type": "warning", "message":
+                               f"Graphics-card speech recognition couldn't start ({e}). "
+                               "Using the processor instead, which is slower."})
+                    asr.close()
+                    asr = fallback()
+                    asr.load(status)
                 self._asr, self._asr_key = asr, asr_key
 
             status("Connecting translator…")
@@ -105,7 +120,8 @@ class Pipeline:
                 self._translator.warm_up()
 
             self._fallback = None
-            if s.mt_backend != "ollama" and s.fallback_to_local:
+            # Offline backup for translation only in Hybrid mode (speech recognition is local there).
+            if s.mt_backend != "ollama" and s.fallback_to_local and s.asr_backend == "local":
                 try:
                     fb = self._mt_factory("ollama", s)
                     fb.check()

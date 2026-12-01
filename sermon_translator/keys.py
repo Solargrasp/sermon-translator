@@ -16,7 +16,7 @@ import os
 from .config import CONFIG_DIR, PORTABLE
 
 SERVICE = "sermon-translator"
-ENV_VARS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
+ENV_VARS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "elevenlabs": "ELEVENLABS_API_KEY"}
 _FALLBACK_FILE = CONFIG_DIR / "keys.json"
 
 log = logging.getLogger(__name__)

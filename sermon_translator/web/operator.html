@@ -102,6 +102,13 @@
           <option value="medium">medium (weaker laptops)</option>
           <option value="small">small (low accuracy for Korean)</option>
         </select>
+        <label for="local_asr_engine">Run speech recognition on</label>
+        <select id="local_asr_engine">
+          <option value="auto">Automatic (recommended)</option>
+          <option value="whisper.cpp">Graphics card: AMD, Intel Arc or NVIDIA (whisper.cpp)</option>
+          <option value="faster-whisper">Processor, or NVIDIA with the NVIDIA edition (faster-whisper)</option>
+        </select>
+        <div class="hint">Automatic uses your graphics card when there is one. Windows only; Macs always use the Apple chip's GPU.</div>
 
         <h3>Cloud translation (Claude)</h3>
         <label for="claude_model">Model</label>
@@ -172,18 +179,38 @@
 
       <!-- Keys -->
       <div class="tab" id="tab-keys" hidden>
-        <h3>Anthropic (Claude)</h3>
-        <div class="keystate" id="ks-anthropic"></div>
-        <input type="password" id="key-anthropic" placeholder="sk-ant-…" autocomplete="off">
-        <div class="hint">Used for translation in Hybrid and Full Cloud modes. Get a key at console.anthropic.com.</div>
+        <div class="keys-summary" id="keysSummary" aria-live="polite"></div>
 
-        <h3>OpenAI (Full Cloud speech recognition only)</h3>
-        <div class="keystate" id="ks-openai"></div>
-        <input type="password" id="key-openai" placeholder="sk-…" autocomplete="off">
-        <div class="hint">Only needed for Full Cloud mode, which sends audio to OpenAI for speech-to-text.</div>
+        <div class="keycard">
+          <div class="keyhead"><h3>Anthropic (Claude)</h3><span class="badge req">Required for Hybrid &amp; Full Cloud</span></div>
+          <div class="hint"><b>Used for:</b> translating Korean into English (and Japanese). Not needed in Full Local mode.</div>
+          <div class="keystate" id="ks-anthropic"></div>
+          <input type="password" id="key-anthropic" placeholder="sk-ant-…" autocomplete="off" aria-label="Anthropic API key">
+          <div class="hint">Get a key at console.anthropic.com.</div>
+        </div>
 
-        <div class="row" style="margin-top:16px"><button class="primary" id="saveKeys">Save keys</button></div>
-        <div class="hint">Keys are stored in your computer's secure credential store (Keychain / Credential Manager), never in plain settings files.</div>
+        <div class="keycard">
+          <div class="keyhead"><h3>Speech recognition (Full Cloud only)</h3><span class="badge opt">Optional</span></div>
+          <div class="hint"><b>Used for:</b> turning the sermon audio into Korean text in the cloud, instead of on this computer. Only used in <b>Full Cloud</b> mode, and you need <b>one</b> of these two.</div>
+          <label for="cloud_asr_provider">Use for Full Cloud</label>
+          <select id="cloud_asr_provider">
+            <option value="elevenlabs">ElevenLabs Scribe (about US$0.22 per hour of audio)</option>
+            <option value="openai">OpenAI (about US$0.36 per hour of audio)</option>
+          </select>
+
+          <h4>ElevenLabs</h4>
+          <div class="keystate" id="ks-elevenlabs"></div>
+          <input type="password" id="key-elevenlabs" placeholder="ElevenLabs API key" autocomplete="off" aria-label="ElevenLabs API key">
+          <div class="hint">Get a key at elevenlabs.io → Developers → API keys.</div>
+
+          <h4>OpenAI</h4>
+          <div class="keystate" id="ks-openai"></div>
+          <input type="password" id="key-openai" placeholder="sk-…" autocomplete="off" aria-label="OpenAI API key">
+          <div class="hint">Get a key at platform.openai.com.</div>
+        </div>
+
+        <div class="row" style="margin-top:16px"><button class="primary" id="saveKeys">Save keys</button><span class="hint" id="keysMsg"></span></div>
+        <div class="hint">Keys are stored in your computer's secure credential store (Keychain / Credential Manager), or on the drive in portable mode. Leave a box empty to keep the saved key.</div>
       </div>
 
       <!-- Glossary -->

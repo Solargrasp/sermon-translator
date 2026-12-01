@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch replaces an older build that hasn't finished.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -61,6 +66,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - run: choco install innosetup -y --no-progress
+      # whisper.cpp with Vulkan (speech recognition on AMD/Intel/NVIDIA graphics cards).
+      # Compiling it takes a while, so the result is cached per whisper.cpp version.
+      - uses: actions/cache@v4
+        with:
+          path: packaging/whispercpp/windows
+          key: whispercpp-vulkan-v1.9.6-r1
       - name: Build
         shell: pwsh
         run: |

@@ -10,7 +10,7 @@ Semi-live Korean → English translation of sermons, with captions in a desktop 
 |---|---|---|---|---|
 | **Hybrid** (default) | Whisper on this computer | Claude (cloud) | Yes, text only | Normal Sunday use. Best quality. |
 | **Full Local** | Whisper on this computer | Local LLM via Ollama | No | No reliable internet, or no data may leave the building |
-| **Full Cloud** | OpenAI `gpt-4o-transcribe` | Claude (cloud) | Yes, audio + text | The laptop is too weak for local Whisper |
+| **Full Cloud** | ElevenLabs Scribe or OpenAI `gpt-4o-transcribe` | Claude (cloud) | Yes, audio + text | The laptop is too weak for local Whisper |
 
 In Hybrid and Full Cloud modes, if a cloud translation request fails (for example, the Wi-Fi drops), that line is automatically translated by Ollama when it is installed.
 
@@ -67,12 +67,21 @@ Everything the app keeps can live on a USB drive next to the app: settings, glos
 
 Portable mode is switched on by a `portable.txt` file next to the app; delete it to go back to normal. If the API key is kept on the drive, anyone with the drive could use it, so set a monthly spending limit in the Anthropic console.
 
+## API keys
+
+| Key | Used for | Needed in |
+|---|---|---|
+| Anthropic (Claude) | Translation | **Hybrid and Full Cloud** (required) |
+| ElevenLabs *or* OpenAI | Speech recognition in the cloud | **Full Cloud only** (one of the two; choose in the API keys tab) |
+| none | | Full Local |
+
 ## Hardware guide (local Whisper)
 
 | Computer | Expected |
 |---|---|
 | Apple Silicon M1 Pro / M2 or newer, 16 GB+ | ✅ `large-v3-turbo` comfortably real-time |
-| Windows + NVIDIA RTX (6 GB+ VRAM) | ✅ very fast |
+| Windows + NVIDIA RTX (6 GB+ VRAM) | ✅ very fast (NVIDIA edition) |
+| Windows + AMD Radeon / Intel Arc graphics | ✅ fast: whisper.cpp on the graphics card (Vulkan), chosen automatically |
 | Base M1 8 GB | ⚠ works; close other apps; Full Local mode (Whisper + LLM) is too much |
 | CPU-only Windows laptop | ❌ use **Full Cloud**, or `medium` model with reduced accuracy |
 

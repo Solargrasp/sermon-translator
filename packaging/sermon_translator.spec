@@ -14,6 +14,10 @@ from version import version as _version  # noqa: E402
 VERSION = _version()
 
 datas = [(str(ROOT / "sermon_translator" / "web"), "sermon_translator/web")]
+# whisper.cpp server with Vulkan (graphics-card speech recognition), built by build_whispercpp.ps1
+_wcpp = ROOT / "packaging" / "whispercpp" / ("macos" if IS_MAC else "windows" if sys.platform == "win32" else "linux")
+if (_wcpp / ("whisper-server.exe" if sys.platform == "win32" else "whisper-server")).exists():
+    datas.append((str(_wcpp), "whispercpp"))
 binaries = []
 hiddenimports = (
     collect_submodules("uvicorn")

@@ -12,6 +12,8 @@ Not sure which Windows file? Choose the first one. It works on every PC, and if 
 
 ## New in this version
 
+- **AMD and Intel graphics cards:** on Windows, speech recognition now runs on your graphics card (AMD Radeon, Intel Arc or NVIDIA) through whisper.cpp + Vulkan, instead of the processor. Automatic; see **Settings → Run speech recognition on**. Performance shows which engine and card are used. (Offline translation through Ollama also tries the graphics card.)
+- **ElevenLabs for Full Cloud:** choose ElevenLabs Scribe (about US$0.22 per hour of audio) or OpenAI (about US$0.36 per hour) for speech recognition in Full Cloud mode. The **API keys** tab now says what each key is for, which are required for your mode, and what's still missing.
 - **Fewer phantom captions:** a new background-noise filter stops room noise, hum and murmur from being "heard" as words (the stray "Thank you" / 감사합니다 lines). On Windows, Whisper's own silence filter adds a second check.
 - **Less lag on slower computers:** faster speech recognition on PCs without an NVIDIA card, automatic catch-up when it falls behind, and a **Recognition speed** reading under Performance with a clear warning (and what to change) if the computer can't keep up.
 - **Nothing downloads without asking:** if Ollama (offline translation) or the speech model is missing, Start shows a popup: choose Ollama's location, download it (with progress), or continue with cloud translation only.
