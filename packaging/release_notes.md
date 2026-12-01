@@ -12,6 +12,7 @@ Not sure which Windows file? Choose the first one. It works on every PC, and if 
 
 ## New in this version
 
+- **New icon** for the app, installer and download page.
 - **Portable mode:** install onto a USB drive and run it on any computer, with everything on the drive: settings, glossary, API key, transcripts, the speech model and offline translation (Ollama). On Windows, tick **Portable (USB drive)** in the installer; on Mac, copy the app to the drive and use **Settings → Portable mode**. Then **Prepare this drive for offline use** downloads the rest. Use a 32 GB+ drive formatted as exFAT.
 
 ## First-time setup

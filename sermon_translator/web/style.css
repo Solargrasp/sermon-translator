@@ -185,3 +185,5 @@ label.inline { display: flex; gap: 6px; align-items: center; color: var(--text);
 @keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
 button.linkish { background: none; border: 0; padding: 0; margin-top: 10px; color: var(--muted); text-decoration: underline; font-size: 12px; }
 .warn-text { color: var(--warn); }
+
+header h1 .logo { vertical-align: -5px; margin-right: 9px; border-radius: 6px; }

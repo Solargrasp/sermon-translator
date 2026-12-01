@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Sermon Translator — live Korean → English sermon captions</title>
 <meta name="description" content="Free desktop app for churches: live Korean to English sermon translation on your projector and congregants' phones. 교회를 위한 실시간 설교 통역 앱.">
 <style>
@@ -15,7 +16,8 @@
   .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
   header.top { border-bottom: 1px solid var(--line); background: var(--card); }
   header.top .wrap { display: flex; align-items: center; gap: 22px; height: 60px; }
-  .brand { font-weight: 700; font-size: 18px; margin-right: auto; }
+  .brand { font-weight: 700; font-size: 18px; margin-right: auto; display: flex; align-items: center; gap: 10px; }
+  .brand img { border-radius: 8px; }
   header.top nav a { margin-left: 22px; color: var(--muted); text-decoration: none; font-size: 15px; }
   header.top nav a:hover { color: var(--ink); }
   .lang { display: flex; border: 1px solid var(--line); border-radius: 99px; padding: 2px; background: var(--bg); }
@@ -79,7 +81,7 @@
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand">Sermon Translator</div>
+    <div class="brand"><img src="logo.png" alt="" width="32" height="32">Sermon Translator</div>
     <nav>
       <a href="#download" data-i18n="nav.download">Download</a><a href="#install" data-i18n="nav.install">Install</a><a href="#how" data-i18n="nav.how">How it works</a><a href="https://github.com/Solargrasp/sermon-translator" data-i18n="nav.source">Source code</a>
     </nav>

@@ -32,6 +32,7 @@ CloseApplications=yes
 ; Portable (USB) installs leave nothing on the computer: no uninstaller or registry entry.
 Uninstallable=not WizardIsTaskSelected('portable')
 WizardStyle=modern
+SetupIconFile=icon.ico
 DisableProgramGroupPage=yes
 
 [Files]
