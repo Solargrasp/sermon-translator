@@ -53,3 +53,59 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"
 
 [Run]
 Filename: "{app}\SermonTranslator.exe"; Description: "Launch Sermon Translator"; Flags: nowait postinstall skipifsilent
+
+[Code]
+{ Updating a USB (portable) install: portable installs leave nothing on the computer, so Setup
+  can't remember them. Look for one on drives D: to Z: (a folder with SermonTranslator.exe and
+  portable.txt) and, if found, suggest that folder and tick "Portable" automatically. }
+var
+  PortableDir: String;
+
+function FindPortableInstall(): String;
+var
+  D: Integer;
+  Root: String;
+  FR: TFindRec;
+begin
+  Result := '';
+  for D := Ord('D') to Ord('Z') do
+  begin
+    Root := Chr(D) + ':\';
+    if DirExists(Root) and FindFirst(Root + '*', FR) then
+    begin
+      try
+        repeat
+          if ((FR.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (FR.Name <> '.') and (FR.Name <> '..') then
+            if FileExists(Root + FR.Name + '\portable.txt') and FileExists(Root + FR.Name + '\SermonTranslator.exe') then
+            begin
+              Result := Root + FR.Name;
+              Exit;
+            end;
+        until not FindNext(FR);
+      finally
+        FindClose(FR);
+      end;
+    end;
+  end;
+end;
+
+procedure InitializeWizard();
+begin
+  PortableDir := FindPortableInstall();
+  if PortableDir <> '' then
+  begin
+    WizardForm.DirEdit.Text := PortableDir;
+    if not WizardSilent() then
+      MsgBox('Found your portable (USB) install at:' + #13#10 + PortableDir + #13#10#13#10 +
+             'Setup will update it there and keep your settings, glossary, API key and downloaded models.' + #13#10 +
+             'To install somewhere else instead, change the folder on the next page.', mbInformation, MB_OK);
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  { Tick "Portable" when updating the USB install found above. }
+  if (CurPageID = wpSelectTasks) and (PortableDir <> '') and
+     (CompareText(WizardDirValue(), PortableDir) = 0) then
+    WizardSelectTasks('portable');
+end;
