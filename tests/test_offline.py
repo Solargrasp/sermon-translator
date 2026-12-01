@@ -110,3 +110,29 @@ def test_translator_refuses_to_start_ollama_without_its_model(isolated, monkeypa
     with pytest.raises(RuntimeError, match="isn't downloaded yet"):
         create_translator("ollama", Settings())
     assert not offline._external[str(installed)]._proc  # nothing was started
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fake program is a script")
+def test_choosing_an_app_downloaded_copy_uses_its_own_models(isolated):
+    # e.g. E:\Sermon Translator\SermonTranslator-data\ollama\windows\ollama.exe chosen by hand
+    drive = isolated / "USB" / "SermonTranslator-data" / "ollama"
+    exe = fake_ollama(drive / offline.os_key() / "ollama")
+    add_model(drive / "models")                      # model downloaded onto the drive earlier
+    assert offline.models_dir_for(exe) == drive / "models"
+    s = Settings(ollama_path=str(exe))
+    r = offline.locate(s)
+    assert r["source"] == "chosen" and r["model_ready"] is True   # no 4.7 GB re-download
+    # an Ollama installed from ollama.com still uses ~/.ollama/models (OLLAMA_MODELS here)
+    other = fake_ollama(isolated / "Programs" / "Ollama" / "ollama")
+    assert offline.models_dir_for(other) == isolated / "user-models"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fake program is a script")
+def test_finds_drive_copy_next_to_app_even_when_portable_mode_is_off(isolated, monkeypatch):
+    usb = isolated / "USB" / "Sermon Translator"
+    drive = usb / "SermonTranslator-data" / "ollama"
+    fake_ollama(drive / offline.os_key() / "ollama")
+    add_model(drive / "models")
+    monkeypatch.setattr(offline.config, "app_folder", lambda: usb)
+    r = offline.locate(Settings())
+    assert r["found"] and r["source"] == "beside" and r["model_ready"]

@@ -52,10 +52,20 @@ def default_models_dir() -> Path:
     return Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
 
 
+def models_dir_for(binary: Path) -> Path:
+    """Where the models for this Ollama program are. A copy the app downloaded (…/ollama/windows/
+    ollama.exe, e.g. on a USB drive) keeps them in …/ollama/models next to it; an Ollama installed
+    from ollama.com uses OLLAMA_MODELS or ~/.ollama/models."""
+    for parent in list(binary.parents)[:3]:
+        if parent.name == "ollama" and (parent / "models").is_dir():
+            return parent / "models"
+    return default_models_dir()
+
+
 def external(binary: Path) -> PortableOllama:
     key = str(binary)
     if key not in _external:
-        _external[key] = PortableOllama(data_base(), binary=binary, models_dir=default_models_dir())
+        _external[key] = PortableOllama(data_base(), binary=binary, models_dir=models_dir_for(binary))
     return _external[key]
 
 
@@ -101,6 +111,16 @@ def _known_install_paths() -> list[Path]:
     return paths
 
 
+def _beside_app() -> Path | None:
+    """Ollama downloaded earlier into SermonTranslator-data next to the app (e.g. on a USB drive)."""
+    folder = config.app_folder()
+    if folder is None:
+        return None
+    name = "ollama.exe" if os_key() == "windows" else "ollama"
+    exe = folder / config.PORTABLE_DATA_FOLDER / "ollama" / os_key() / name
+    return exe if exe.is_file() else None
+
+
 def _running_models(url: str) -> set[str] | None:
     try:
         r = httpx.get(url.rstrip("/") + "/api/tags", timeout=1.5)
@@ -122,6 +142,10 @@ def locate(settings) -> dict:
     if m.installed():
         return {"found": True, "source": "drive" if config.PORTABLE else "app",
                 "binary": str(m.binary()), "model_ready": m.has_model(model)}
+    beside = _beside_app()
+    if beside is not None:  # a drive copy next to the app, even if portable mode is currently off
+        return {"found": True, "source": "beside", "binary": str(beside),
+                "model_ready": external(beside).has_model(model)}
     names = _running_models(settings.ollama_url)
     if names is not None:
         return {"found": True, "source": "running", "url": settings.ollama_url,
@@ -144,7 +168,7 @@ def runner_url(settings, require_model: bool = True) -> tuple[str, str]:
     if info["source"] == "running":
         return info["url"], "local"
     runner = managed() if info["source"] in ("drive", "app") else external(Path(info["binary"]))
-    label = "from this drive" if info["source"] == "drive" else "local"
+    label = "from this drive" if info["source"] in ("drive", "beside") else "local"
     return runner.ensure_running(), label
 
 
