@@ -23,9 +23,12 @@ PRE_ROLL_FRAMES = 10  # keep 300 ms before speech starts so first syllables aren
 # Noise gate. webrtcvad alone often mistakes fans, hum and room noise for speech, and
 # Whisper turns those chunks into phantom phrases ("감사합니다" -> "Thank you").
 # A frame only counts as speech if it is also clearly louder than the room's background.
-NOISE_GATE_RATIO = 3.0     # speech must be ~10 dB above the background level
-ABSOLUTE_MIN_RMS = 0.003   # ~ -50 dBFS: quieter than this is never speech
-MIN_SPEECH_RATIO = 0.3     # a chunk that is mostly background is dropped
+NOISE_GATE_RATIO = 2.0     # speech must be ~6 dB above the background level
+ABSOLUTE_MIN_RMS = 0.0015  # ~ -56 dBFS: quieter than this is never speech
+MIN_SPEECH_RATIO = 0.15    # a chunk that is almost all background is dropped
+# Used after relax(): when sound keeps coming in but nothing passes as speech, the
+# microphone (e.g. a wireless lapel mic with its own noise reduction) needs a gentler filter.
+RELAXED = {"gate": 1.4, "min_ratio": 0.05, "vad_mode": 1}
 CALIBRATION_FRAMES = 17    # first 0.5 s measures the room
 NOISE_FLOOR_RISE = 1.003   # per 30 ms frame: background estimate can double in ~7 s
 
@@ -71,6 +74,9 @@ class Segmenter:
         self._trailing_silence = 0
         self._in_speech = False
         self.noise_floor: float | None = None  # running estimate of background loudness (RMS)
+        self.gate_ratio = NOISE_GATE_RATIO
+        self.min_speech_ratio = MIN_SPEECH_RATIO
+        self.relaxed = False
         self._calibration: list[float] = []
 
     def _is_speech(self, frame: np.ndarray) -> bool:
@@ -88,10 +94,20 @@ class Segmenter:
             self.noise_floor += (rms - self.noise_floor) * 0.1
         else:
             self.noise_floor = min(self.noise_floor * NOISE_FLOOR_RISE, rms)
-        if rms < max(self.noise_floor * NOISE_GATE_RATIO, ABSOLUTE_MIN_RMS):
+        if rms < max(self.noise_floor * self.gate_ratio, ABSOLUTE_MIN_RMS):
             return False
         pcm = (np.clip(frame, -1.0, 1.0) * 32767).astype(np.int16).tobytes()
         return self._vad.is_speech(pcm, SAMPLE_RATE)
+
+    def relax(self) -> None:
+        """Switch to a gentler filter for this session (called when speech isn't getting through)."""
+        if self.relaxed:
+            return
+        self.relaxed = True
+        self.gate_ratio = RELAXED["gate"]
+        self.min_speech_ratio = RELAXED["min_ratio"]
+        if hasattr(self._vad, "set_mode"):
+            self._vad.set_mode(RELAXED["vad_mode"])
 
     def feed(self, samples: np.ndarray) -> list[Segment]:
         """Add audio (float32, 16 kHz mono). Returns any completed segments."""
@@ -149,7 +165,7 @@ class Segmenter:
         if speech_frames < self.min_speech_frames:
             return None
         ratio = speech_frames / max(1, len(frames))
-        if ratio < MIN_SPEECH_RATIO:
+        if ratio < self.min_speech_ratio:
             return None  # mostly background noise: don't let Whisper "hear" words in it
         return Segment(audio=np.concatenate(frames), end_time=speech_end, forced_cut=forced,
                        speech_ratio=round(ratio, 2))

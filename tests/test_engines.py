@@ -200,3 +200,35 @@ def test_cloud_provider_choice_and_pricing():
     # 45 minutes of audio
     assert round(45 * TRANSCRIBE_PRICES["scribe_v2"], 2) == 0.17
     assert round(45 * TRANSCRIBE_PRICES["gpt-4o-transcribe"], 2) == 0.27
+
+
+def test_elevenlabs_errors_say_what_to_fix():
+    from sermon_translator.asr.cloud_elevenlabs import explain_error
+    m = explain_error(401, "missing_permissions The API key you used is missing the permission speech_to_text", "scribe_v2")
+    assert "Speech to Text" in m and "Developers → API keys" in m
+    assert "rejected the API key" in explain_error(401, "invalid_api_key", "scribe_v2")
+    assert "scribe_v3" in explain_error(422, "Invalid model_id: scribe_v2", "scribe_v2")
+    assert "plan or credits" in explain_error(402, "quota_exceeded", "scribe_v2")
+
+
+def test_problem_banner_shows_once_and_clears():
+    from sermon_translator import pipeline as pl
+    events = []
+    p = pl.Pipeline(Settings(), events.append, asr_factory=lambda s: None, mt_factory=lambda k, s: None)
+    for _ in range(5):
+        p._problem("speech", "Speech recognition isn't working: ElevenLabs error 401")
+    p._problem("speech", None)
+    p._problem("speech", None)
+    assert [e["message"] for e in events if e["type"] == "problem"] == [
+        "Speech recognition isn't working: ElevenLabs error 401", None]
+
+
+def test_test_speech_endpoint_reports_errors(monkeypatch):
+    from fastapi.testclient import TestClient
+    from sermon_translator import keys
+    from sermon_translator.server import Controller, create_app
+    monkeypatch.setattr(keys, "get_key", lambda n: None)
+    client = TestClient(create_app(Controller(Settings(save_transcripts=False))))
+    with client:
+        r = client.post("/api/test-speech", json={"provider": "elevenlabs"}).json()
+        assert r["ok"] is False and "needs an ElevenLabs API key" in r["error"]

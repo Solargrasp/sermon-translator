@@ -12,6 +12,9 @@ Not sure which Windows file? Choose the first one. It works on every PC, and if 
 
 ## New in this version
 
+- **Fixed: speech not being picked up (0.2.1).** The new noise filter was too strict for some microphones, especially wireless lapel mics with their own noise reduction, so nothing got recognised or translated. It's gentler now (still blocks hum and room murmur), and relaxes itself automatically if sound keeps coming in without any speech being detected.
+- **Problems are shown clearly:** if speech recognition or translation fails (e.g. a key without the right permission), a red banner above the captions says what's wrong and what to do, and stays until it works again.
+- **Test buttons** in the API keys tab check your Claude, ElevenLabs or OpenAI key in seconds, without starting a service.
 - **No more stuck white window:** closing the app now quits it completely (including the speech engine and Ollama helpers). If an old copy is still running in the background, a newly opened one closes it and takes over (never during a live service). A "Starting…" screen shows while it loads from a USB drive.
 - **Updating a USB install is automatic:** the Windows installer now finds your portable (USB) install, suggests that folder and ticks **Portable** for you, so an update doesn't accidentally go onto the computer instead.
 - **Finds Ollama you downloaded before:** an Ollama in the `SermonTranslator-data` folder next to the app (e.g. on your USB drive) is found automatically, even if portable mode got switched off by a reinstall.

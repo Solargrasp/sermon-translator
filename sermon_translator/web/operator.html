@@ -26,6 +26,7 @@
 
   <main>
     <section class="feed scroll">
+      <div class="problems" id="problems" role="alert" aria-live="assertive"></div>
       <div id="captions"></div>
       <div class="empty" id="empty">
         Press <b>Start</b> and the translation will appear here.<br>
@@ -188,6 +189,8 @@
           <div class="keystate" id="ks-anthropic"></div>
           <input type="password" id="key-anthropic" placeholder="sk-ant-…" autocomplete="off" aria-label="Anthropic API key">
           <div class="hint">Get a key at console.anthropic.com.</div>
+          <div class="row" style="margin-top:8px"><button type="button" id="testClaudeKey">Test Claude</button></div>
+          <div class="result" id="testClaudeKeyResult" hidden></div>
         </div>
 
         <div class="keycard">
@@ -208,6 +211,12 @@
           <div class="keystate" id="ks-openai"></div>
           <input type="password" id="key-openai" placeholder="sk-…" autocomplete="off" aria-label="OpenAI API key">
           <div class="hint">Get a key at platform.openai.com.</div>
+
+          <label for="elevenlabs_model">ElevenLabs model</label>
+          <input type="text" id="elevenlabs_model" autocomplete="off">
+          <div class="row" style="margin-top:10px"><button type="button" id="testSpeechKey">Test speech recognition</button></div>
+          <div class="hint">Save the key first. Tests the provider chosen above: key, permissions and model.</div>
+          <div class="result" id="testSpeechKeyResult" hidden></div>
         </div>
 
         <div class="row" style="margin-top:16px"><button class="primary" id="saveKeys">Save keys</button><span class="hint" id="keysMsg"></span></div>

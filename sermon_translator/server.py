@@ -476,6 +476,30 @@ def create_app(controller: Controller) -> FastAPI:
         controller.stop()
         return {"ok": True}
 
+    @app.post("/api/test-speech")
+    def test_speech(data: dict):
+        """Check a cloud speech-recognition key works (key, permissions, model), without a service."""
+        import time
+
+        import numpy as np
+
+        from .asr import create_asr
+
+        s = Settings()
+        s.update(controller.settings.to_dict())  # a copy, so the test doesn't change real settings
+        s.update({"mode": "cloud", "cloud_asr_provider": data.get("provider") or s.cloud_asr_provider})
+        try:
+            engine = create_asr(s)
+            engine.load(lambda m: None)
+            t0 = time.monotonic()
+            # 1.5 s of very quiet noise: enough to check the key, permissions and model.
+            audio = (np.random.default_rng(0).standard_normal(24000) * 0.003).astype(np.float32)
+            result = engine.transcribe(audio, "")
+            return {"ok": True, "engine": engine.name, "ms": int((time.monotonic() - t0) * 1000),
+                    "text": result.text}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
     @app.post("/api/test-translation")
     def test_translation(data: dict):
         from .mt import create_translator

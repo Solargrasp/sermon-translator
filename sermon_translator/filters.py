@@ -67,7 +67,7 @@ def clean(result: AsrResult, previous_text: str = "", speech_ratio: float = 1.0)
     if bare in PHANTOM_SHORT and (result.no_speech_prob > 0.3 or result.avg_logprob < -0.7
                                   or speech_ratio < 0.6):
         return None  # e.g. a lone "감사합니다." heard in background noise
-    if len(bare) <= 12 and result.no_speech_prob > 0.6:
+    if len(bare) <= 12 and result.no_speech_prob > 0.8:
         return None  # very short text from audio Whisper itself thinks is not speech
     if result.compression_ratio > 2.4 or _is_repetitive(text):
         return None

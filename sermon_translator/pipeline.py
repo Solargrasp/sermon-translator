@@ -59,6 +59,7 @@ class Pipeline:
         self._speeds: collections.deque = collections.deque(maxlen=5)  # recent speech-recognition speeds
         self._last_speed_warning = 0.0
         self._last_mt_warning = 0.0
+        self._problems: dict[str, str | None] = {}
         self._lock = threading.Lock()
 
     # ---- status -------------------------------------------------------
@@ -133,6 +134,8 @@ class Pipeline:
                     log.info("No local fallback translator available")
 
             self._context = {lang: collections.deque(maxlen=s.context_segments) for lang in s.target_langs}
+            for stage in list(self._problems):
+                self._problem(stage, None)
             self._segmenter = Segmenter(
                 vad_aggressiveness=s.vad_aggressiveness, silence_ms=s.silence_ms,
                 short_silence_ms=s.short_silence_ms, soft_max_seconds=s.soft_max_seconds,
@@ -189,6 +192,9 @@ class Pipeline:
     # ---- stages ---------------------------------------------------------
     def _segment_loop(self) -> None:
         last_level = 0.0
+        last_segment = time.monotonic()
+        last_report = time.monotonic()
+        loud_seconds = 0.0  # sound clearly above silence since the last detected speech
         while True:
             block = self._audio_q.get()
             if block is _STOP:
@@ -198,12 +204,32 @@ class Pipeline:
                 self._asr_q.put(_STOP)
                 return
             now = time.monotonic()
+            rms = float(np.sqrt(np.mean(np.square(block)))) if len(block) else 0.0
+            if rms > 0.01:
+                loud_seconds += len(block) / SAMPLE_RATE
             if now - last_level > 0.1:
                 last_level = now
-                rms = float(np.sqrt(np.mean(np.square(block)))) if len(block) else 0.0
                 self.emit({"type": "level", "rms": rms})
             for seg in self._segmenter.feed(block):
                 self._asr_q.put(seg)
+                last_segment, loud_seconds = now, 0.0
+                self._problem("listening", None)
+            # Sound keeps coming in but nothing counts as speech: first relax the noise filter for
+            # this microphone; if that doesn't help either, tell the operator.
+            if now - last_segment > 20 and loud_seconds > 5 and not self._segmenter.relaxed:
+                self._segmenter.relax()
+                log.warning("no speech detected for 20 s with sound present (background %.4f); "
+                            "using a gentler noise filter", self._segmenter.noise_floor or 0.0)
+                last_segment, loud_seconds = now, 0.0
+            elif now - last_segment > 30 and loud_seconds > 5:
+                self._problem("listening",
+                              "Sound is coming in, but no speech has been detected for 30 seconds. "
+                              "If someone is talking, the microphone may be very quiet or noisy: "
+                              "bring it closer to the speaker, or raise its level.")
+            if now - last_report > 30:
+                last_report = now
+                log.info("audio: level %.4f, background %.4f, loud for %.1f s since last speech",
+                         rms, self._segmenter.noise_floor or 0.0, loud_seconds)
 
     def _take_segments(self, first: Segment) -> tuple[Segment, bool]:
         """If chunks are waiting (we're behind), combine them into one so Whisper runs once
@@ -228,6 +254,16 @@ class Pipeline:
         ratio = sum(s.speech_ratio * s.duration for s in segs) / total
         return Segment(audio=np.concatenate(parts[:-1]), end_time=segs[-1].end_time,
                        forced_cut=segs[-1].forced_cut, speech_ratio=ratio), stop
+
+    def _problem(self, stage: str, message: str | None) -> None:
+        """Show (or clear) a lasting problem banner for 'speech' or 'translation'.
+        Only sends an event when the state changes, so a failing engine doesn't flood the screen."""
+        if self._problems.get(stage) == message:
+            return
+        self._problems[stage] = message
+        if message:
+            log.warning(message)
+        self.emit({"type": "problem", "stage": stage, "message": message})
 
     def _check_speed(self, rtf: float) -> None:
         """Warn (at most once a minute) when this computer can't recognise speech in real time."""
@@ -258,9 +294,10 @@ class Pipeline:
                 result = self._asr.transcribe(seg.audio, prompt=prompt)
             except Exception as e:
                 log.exception("ASR failed")
-                self.emit({"type": "warning", "message": f"Speech recognition error: {e}"})
+                self._problem("speech", f"Speech recognition isn't working: {e}")
                 continue
             asr_ms = int((time.monotonic() - t0) * 1000)
+            self._problem("speech", None)  # working again
             rtf = asr_ms / 1000 / max(seg.duration, 0.1)  # 1.0 = exactly real time
             self._check_speed(rtf)
             if getattr(self._asr, "cloud", False):
@@ -306,16 +343,17 @@ class Pipeline:
         except Exception as e:
             log.warning("Primary translator failed: %s", e)
             if self._fallback is None:
-                self.emit({"type": "warning", "message": f"Translation error: {e}"})
+                self._problem("translation", f"Translation isn't working: {e}")
                 return
             engine = self._fallback
             self.emit({"type": "warning", "message": "Cloud translation unavailable, using local translator for this line."})
             try:
                 out = translate_with_glossary(engine, item["text"], context, lang, self._glossary)
             except Exception as e2:
-                self.emit({"type": "warning", "message": f"Translation error: {e2}"})
+                self._problem("translation", f"Translation isn't working: {e2}")
                 return
         mt_ms = int((time.monotonic() - t0) * 1000)
+        self._problem("translation", None)
         if not out:
             return
         self._context[lang].append((item["text"], out))

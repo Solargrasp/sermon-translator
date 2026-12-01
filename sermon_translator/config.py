@@ -77,6 +77,8 @@ MODES: dict[str, tuple[str, str]] = {
 
 LANGUAGE_NAMES = {"en": "English", "ja": "Japanese", "ko": "Korean"}
 
+SETTINGS_VERSION = 2  # bump when saved settings need adjusting on load
+
 # Models offered in the settings dropdown for cloud translation.
 CLAUDE_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
 
@@ -109,7 +111,7 @@ class Settings:
     context_segments: int = 6  # previous segments shown to the translator
 
     # Chunking: controls the latency/accuracy trade-off
-    vad_aggressiveness: int = 3      # 0-3, higher = stricter about what counts as speech
+    vad_aggressiveness: int = 2      # 0-3, higher = stricter about what counts as speech
     silence_ms: int = 450            # pause that ends a chunk
     short_silence_ms: int = 200      # shorter pause accepted once a chunk is "long enough"
     soft_max_seconds: float = 4.0    # after this, cut at the next short pause
@@ -158,14 +160,19 @@ class Settings:
             self.claude_effort = "low"
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {**asdict(self), "settings_version": SETTINGS_VERSION}
 
     @classmethod
     def load(cls, path: Path = SETTINGS_FILE) -> "Settings":
         s = cls()
         if path.exists():
             try:
-                s.update(json.loads(path.read_text(encoding="utf-8")))
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if data.get("settings_version", 1) < SETTINGS_VERSION:
+                    # 0.2.1 saved the strictest speech detector (3), which rejected real speech
+                    # from some microphones; go back to the default.
+                    data.pop("vad_aggressiveness", None)
+                s.update(data)
             except Exception:  # corrupted file: fall back to defaults
                 log.exception("Could not read settings; using defaults")
         return s

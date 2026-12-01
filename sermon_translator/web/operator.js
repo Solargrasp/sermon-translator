@@ -52,6 +52,7 @@ async function refresh() {
     ? `Detected: ${hw.gpus.length ? hw.gpus.join(", ") : "no graphics card reported"}. Speech recognition will run on: ${hw.engine_label}.`
     : "";
   $("cloud_asr_provider").value = s.cloud_asr_provider;
+  $("elevenlabs_model").value = s.elevenlabs_model;
   for (const k of ["anthropic", "openai", "elevenlabs"]) {
     const ks = $(`ks-${k}`);
     ks.textContent = state.keys[k] ? "✓ Key saved" : "No key saved";
@@ -183,6 +184,46 @@ function renderKeysSummary(s) {
   $("keysSummary").classList.toggle("warn-text", missing.length > 0);
 }
 
+$("elevenlabs_model").addEventListener("change", async (e) => {
+  try { await api("/api/settings", { elevenlabs_model: e.target.value.trim() || "scribe_v2" }); await refresh(); }
+  catch (err) { addWarning(err.message); refresh(); }
+});
+
+async function runTest(button, resultId, call) {
+  const r = $(resultId);
+  r.hidden = false;
+  r.classList.remove("warn-text");
+  r.textContent = "Testing…";
+  button.disabled = true;
+  try {
+    const res = await call();
+    r.textContent = res.ok ? res.message : "✗ " + res.error;
+    r.classList.toggle("warn-text", !res.ok);
+  } catch (e) { r.textContent = "✗ " + e.message; r.classList.add("warn-text"); }
+  button.disabled = false;
+}
+$("testSpeechKey").addEventListener("click", (e) => runTest(e.target, "testSpeechKeyResult", async () => {
+  const res = await api("/api/test-speech", { provider: $("cloud_asr_provider").value });
+  return res.ok ? { ok: true, message: `✓ Works: ${res.engine} answered in ${res.ms} ms.` } : res;
+}));
+$("testClaudeKey").addEventListener("click", (e) => runTest(e.target, "testClaudeKeyResult", async () => {
+  const res = await api("/api/test-translation", { engine: "claude" });
+  return res.ok ? { ok: true, message: `✓ Works (${res.ms} ms): ${res.text}` } : res;
+}));
+
+// ---------- lasting problems (shown above the captions until they're fixed) ----------
+const problems = {};
+function renderProblems() {
+  const box = $("problems");
+  box.replaceChildren(...Object.entries(problems).filter(([, m]) => m).map(([stage, m]) => {
+    const d = el("div", "problem");
+    const title = { speech: "Nothing is being recognised. ", translation: "Nothing is being translated. ",
+                    listening: "No speech detected. " }[stage] || "";
+    d.append(el("b", "", title), m);
+    return d;
+  }));
+}
+
 $("cloud_asr_provider").addEventListener("change", async (e) => {
   try { await api("/api/settings", { cloud_asr_provider: e.target.value }); await refresh(); }
   catch (err) { addWarning(err.message); refresh(); }
@@ -261,6 +302,7 @@ connectFeed((ev) => {
     case "level": $("level").style.width = Math.min(100, Math.sqrt(ev.rms) * 220) + "%"; break;
     case "warning": addWarning(ev.message); break;
     case "display": renderDisplay(ev); break;
+    case "problem": problems[ev.stage] = ev.message; renderProblems(); break;
     case "source":
     case "translation":
       $("empty").hidden = true;

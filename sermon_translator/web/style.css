@@ -205,3 +205,8 @@ header h1 .logo { vertical-align: -5px; margin-right: 9px; border-radius: 6px; }
 .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
 .badge.req { color: #062014; background: var(--good); }
 .badge.opt { color: var(--muted); border: 1px solid var(--line); }
+
+/* ---- lasting problems above the captions ---- */
+.problems .problem { background: #3a1416; border: 1px solid var(--bad); color: #ffd7d7; border-radius: 10px;
+  padding: 12px 14px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
+.problems .problem b { color: #fff; }

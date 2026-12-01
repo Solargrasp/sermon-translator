@@ -237,3 +237,40 @@ def test_speed_tips_match_the_hardware():
     assert not any("built-in" in t for t in card) and "smaller Whisper model" in card[0]
     cpu = speed_tips("faster-whisper large-v3-turbo (CPU)")
     assert any("Full Cloud" in t for t in cpu)
+
+
+def test_quiet_lapel_mic_speech_gets_through_and_filter_relaxes():
+    """Regression: 0.2.1's strict filter dropped most speech from a quiet lapel mic with noise
+    reduction (near-digital silence between syllables)."""
+    rng = np.random.default_rng(5)
+    t = np.arange(8 * SAMPLE_RATE) / SAMPLE_RATE
+    syllables = (np.sin(2 * np.pi * 4.2 * t) > -0.2).astype(np.float32)
+    voice = (0.012 * np.sqrt(2) * np.sin(2 * np.pi * 180 * t) * syllables).astype(np.float32)
+    voice += (rng.standard_normal(len(t)) * 0.00005).astype(np.float32)
+    seg = Segmenter(vad=EnergyVadQuiet())
+    out = seg.feed(np.concatenate([silence(1.0), voice, silence(1.0)]))
+    assert sum(s.duration for s in out) > 6.0
+    seg.relax()
+    assert seg.relaxed and seg.gate_ratio < 2.0 and seg.min_speech_ratio < 0.15
+
+
+class EnergyVadQuiet:
+    """Stand-in detector that, like webrtcvad, hears quiet voiced audio as speech."""
+
+    def is_speech(self, pcm, rate):
+        x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
+        return float(np.sqrt(np.mean(x * x))) > 0.004
+
+
+def test_old_saved_vad_setting_is_reset():
+    import json
+    from sermon_translator.config import Settings as S
+    import tempfile, pathlib
+    p = pathlib.Path(tempfile.mkdtemp()) / "settings.json"
+    p.write_text(json.dumps({"mode": "cloud", "vad_aggressiveness": 3}))  # saved by 0.2.1
+    s = S.load(p)
+    assert s.vad_aggressiveness == 2 and s.mode == "cloud"
+    s.save(p)
+    s.vad_aggressiveness = 3
+    s.save(p)
+    assert S.load(p).vad_aggressiveness == 3  # a deliberate choice after this version is kept
