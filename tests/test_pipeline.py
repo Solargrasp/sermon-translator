@@ -274,3 +274,47 @@ def test_old_saved_vad_setting_is_reset():
     s.vad_aggressiveness = 3
     s.save(p)
     assert S.load(p).vad_aggressiveness == 3  # a deliberate choice after this version is kept
+
+
+class NeverSpeechVad:
+    def is_speech(self, pcm, rate):
+        return False
+
+
+def test_manual_voice_threshold():
+    from sermon_translator.pipeline import manual_threshold
+    s = Settings(voice_threshold_mode="manual", voice_threshold_db=-40)
+    assert abs(manual_threshold(s) - 0.01) < 1e-6
+    assert manual_threshold(Settings()) is None
+
+    rng = np.random.default_rng(1)
+    noise = (rng.standard_normal(10 * SAMPLE_RATE) * 0.005).astype(np.float32)   # about -46 dB
+    # manual -40 dB: noise below the line is ignored, even by a detector that calls everything speech
+    seg = Segmenter(vad=AlwaysSpeechVad(), manual_threshold=0.01)
+    assert seg.feed(noise) == [] and seg.current_threshold() == 0.01
+    # speech above the line counts, even if the speech detector disagrees
+    seg2 = Segmenter(vad=NeverSpeechVad(), manual_threshold=0.01)
+    out = seg2.feed(np.concatenate([silence(0.5), tone(2.0), silence(0.8)]))
+    assert len(out) == 1
+    # automatic threshold follows the background
+    auto = Segmenter(vad=AlwaysSpeechVad())
+    auto.feed(noise)
+    assert auto.current_threshold() > 0.005
+
+
+def test_voice_threshold_changes_apply_during_a_service():
+    from fastapi.testclient import TestClient
+    from sermon_translator import pipeline as pl
+    from sermon_translator.server import Controller, create_app
+    controller = Controller(Settings(save_transcripts=False))
+    controller.settings.save = lambda *a, **k: None
+    controller.pipeline._segmenter = Segmenter(vad=AlwaysSpeechVad())
+    controller.pipeline.state = "running"
+    client = TestClient(create_app(controller))
+    with client:
+        r = client.post("/api/voice", json={"voice_threshold_mode": "manual", "voice_threshold_db": -30}).json()
+        assert r == {"voice_threshold_mode": "manual", "voice_threshold_db": -30}
+        assert abs(controller.pipeline._segmenter.manual_threshold - 10 ** (-30 / 20)) < 1e-9
+        client.post("/api/voice", json={"voice_threshold_mode": "auto"})
+        assert controller.pipeline._segmenter.manual_threshold is None
+        assert client.post("/api/voice", json={"voice_threshold_db": -200}).json()["voice_threshold_db"] == -70

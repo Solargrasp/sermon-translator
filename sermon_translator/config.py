@@ -112,6 +112,8 @@ class Settings:
 
     # Chunking: controls the latency/accuracy trade-off
     vad_aggressiveness: int = 2      # 0-3, higher = stricter about what counts as speech
+    voice_threshold_mode: str = "auto"   # "auto": learn the room's noise; "manual": fixed level below
+    voice_threshold_db: float = -40.0    # manual: sound louder than this (dBFS) counts as voice
     silence_ms: int = 450            # pause that ends a chunk
     short_silence_ms: int = 200      # shorter pause accepted once a chunk is "long enough"
     soft_max_seconds: float = 4.0    # after this, cut at the next short pause
@@ -149,6 +151,9 @@ class Settings:
             self.mode = "hybrid"
         self.target_langs = [l for l in self.target_langs if l in ("en", "ja")] or ["en"]
         self.vad_aggressiveness = max(0, min(3, int(self.vad_aggressiveness)))
+        if self.voice_threshold_mode not in ("auto", "manual"):
+            self.voice_threshold_mode = "auto"
+        self.voice_threshold_db = max(-70.0, min(-5.0, float(self.voice_threshold_db)))
         self.present_lines = max(1, min(4, int(self.present_lines)))
         if self.present_size not in ("S", "M", "L", "XL"):
             self.present_size = "M"

@@ -140,6 +140,7 @@ class Pipeline:
                 vad_aggressiveness=s.vad_aggressiveness, silence_ms=s.silence_ms,
                 short_silence_ms=s.short_silence_ms, soft_max_seconds=s.soft_max_seconds,
                 max_chunk_seconds=s.max_chunk_seconds, min_chunk_seconds=s.min_chunk_seconds,
+                manual_threshold=manual_threshold(s),
             )
             for q in (self._audio_q, self._asr_q, self._mt_q):
                 _drain(q)
@@ -209,14 +210,16 @@ class Pipeline:
                 loud_seconds += len(block) / SAMPLE_RATE
             if now - last_level > 0.1:
                 last_level = now
-                self.emit({"type": "level", "rms": rms})
+                self.emit({"type": "level", "rms": rms, "threshold": self._segmenter.current_threshold(),
+                           "manual": self._segmenter.manual_threshold is not None})
             for seg in self._segmenter.feed(block):
                 self._asr_q.put(seg)
                 last_segment, loud_seconds = now, 0.0
                 self._problem("listening", None)
             # Sound keeps coming in but nothing counts as speech: first relax the noise filter for
             # this microphone; if that doesn't help either, tell the operator.
-            if now - last_segment > 20 and loud_seconds > 5 and not self._segmenter.relaxed:
+            manual = self._segmenter.manual_threshold is not None
+            if now - last_segment > 20 and loud_seconds > 5 and not self._segmenter.relaxed and not manual:
                 self._segmenter.relax()
                 log.warning("no speech detected for 20 s with sound present (background %.4f); "
                             "using a gentler noise filter", self._segmenter.noise_floor or 0.0)
@@ -224,8 +227,11 @@ class Pipeline:
             elif now - last_segment > 30 and loud_seconds > 5:
                 self._problem("listening",
                               "Sound is coming in, but no speech has been detected for 30 seconds. "
-                              "If someone is talking, the microphone may be very quiet or noisy: "
-                              "bring it closer to the speaker, or raise its level.")
+                              + ("Lower the manual voice threshold (Live → Voice detection): the line on "
+                                 "the level meter should be just above the level when nobody is speaking."
+                                 if manual else
+                                 "If someone is talking, bring the microphone closer or raise its level, "
+                                 "or set the voice threshold by hand (Live → Voice detection → Manual)."))
             if now - last_report > 30:
                 last_report = now
                 log.info("audio: level %.4f, background %.4f, loud for %.1f s since last speech",
@@ -254,6 +260,13 @@ class Pipeline:
         ratio = sum(s.speech_ratio * s.duration for s in segs) / total
         return Segment(audio=np.concatenate(parts[:-1]), end_time=segs[-1].end_time,
                        forced_cut=segs[-1].forced_cut, speech_ratio=ratio), stop
+
+    def apply_voice_settings(self) -> None:
+        """Use changed voice-detection settings right away, even during a service."""
+        seg = getattr(self, "_segmenter", None)
+        if seg is not None:
+            seg.manual_threshold = manual_threshold(self.settings)
+            self._problem("listening", None)
 
     def _problem(self, stage: str, message: str | None) -> None:
         """Show (or clear) a lasting problem banner for 'speech' or 'translation'.
@@ -370,6 +383,13 @@ class Pipeline:
 # separate card, and on older laptops (e.g. Radeon Vega) can be slower than the processor itself.
 _INTEGRATED_GPU_RE = re.compile(
     r"radeon\(tm\) graphics|radeon graphics|vega|radeon \d{3}m|intel.*(uhd|iris)", re.I)
+
+
+def manual_threshold(settings: Settings) -> float | None:
+    """The operator's fixed voice threshold as RMS, or None for automatic."""
+    if settings.voice_threshold_mode != "manual":
+        return None
+    return float(10 ** (settings.voice_threshold_db / 20))
 
 
 def speed_tips(engine_name: str, device: str = "") -> list[str]:

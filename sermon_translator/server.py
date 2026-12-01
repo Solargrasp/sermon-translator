@@ -397,6 +397,17 @@ def create_app(controller: Controller) -> FastAPI:
                                      translation=bool(data.get("translation", True)))
         return controller.prepare_job.snapshot()
 
+    @app.post("/api/voice")
+    def set_voice(data: dict):
+        """Voice-detection threshold. Allowed during a service; applies immediately."""
+        changes = {k: data[k] for k in ("voice_threshold_mode", "voice_threshold_db") if k in data}
+        controller.settings.update(changes)
+        controller.settings.save()
+        if hasattr(controller.pipeline, "apply_voice_settings"):
+            controller.pipeline.apply_voice_settings()
+        s = controller.settings
+        return {"voice_threshold_mode": s.voice_threshold_mode, "voice_threshold_db": s.voice_threshold_db}
+
     @app.get("/api/presenter")
     def get_presenter():
         return controller.presenter_state()

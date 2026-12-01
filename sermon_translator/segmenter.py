@@ -55,6 +55,7 @@ class Segmenter:
         max_chunk_seconds: float = 7.0,
         min_chunk_seconds: float = 0.6,
         vad=None,
+        manual_threshold: float | None = None,
     ):
         if vad is None:
             import webrtcvad
@@ -74,13 +75,26 @@ class Segmenter:
         self._trailing_silence = 0
         self._in_speech = False
         self.noise_floor: float | None = None  # running estimate of background loudness (RMS)
+        # Manual voice threshold (RMS) set by the operator: sound louder than this is voice,
+        # nothing else is checked. None = automatic (background learning + speech detector).
+        self.manual_threshold = manual_threshold
         self.gate_ratio = NOISE_GATE_RATIO
         self.min_speech_ratio = MIN_SPEECH_RATIO
         self.relaxed = False
         self._calibration: list[float] = []
 
+    def current_threshold(self) -> float:
+        """The loudness (RMS) above which sound currently counts as voice."""
+        if self.manual_threshold is not None:
+            return self.manual_threshold
+        if self.noise_floor is None:
+            return ABSOLUTE_MIN_RMS
+        return max(self.noise_floor * self.gate_ratio, ABSOLUTE_MIN_RMS)
+
     def _is_speech(self, frame: np.ndarray) -> bool:
         rms = float(np.sqrt(np.mean(np.square(frame))))
+        if self.manual_threshold is not None:
+            return rms >= self.manual_threshold
         if self.noise_floor is None:
             # Calibrate on the first half second: take a low percentile, so even if the pastor
             # is already talking, the gaps between words set the level.

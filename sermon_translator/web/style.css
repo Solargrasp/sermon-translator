@@ -210,3 +210,12 @@ header h1 .logo { vertical-align: -5px; margin-right: 9px; border-radius: 6px; }
 .problems .problem { background: #3a1416; border: 1px solid var(--bad); color: #ffd7d7; border-radius: 10px;
   padding: 12px 14px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
 .problems .problem b { color: #fff; }
+
+/* ---- level meter with voice threshold ---- */
+.meter.db { position: relative; height: 14px; overflow: visible; }
+.meter.db #level { background: #5b6372; border-radius: 4px 0 0 4px; }
+.meter.db #level.over { background: var(--good); }
+.meter .threshold { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; border-radius: 2px;
+  background: var(--warn); box-shadow: 0 0 0 1px #0008; transition: left .15s; }
+.meter-scale { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 3px; }
+input[type=range] { width: 100%; accent-color: var(--warn); }

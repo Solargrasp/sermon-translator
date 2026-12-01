@@ -65,7 +65,20 @@
 
         <h3>Audio input</h3>
         <select id="device"></select>
-        <div class="meter" style="margin-top:8px"><div id="level"></div></div>
+        <div class="meter db" style="margin-top:8px" aria-hidden="true">
+          <div id="level"></div><div class="threshold" id="thresholdMark" title="Voice threshold"></div>
+        </div>
+        <div class="meter-scale" aria-hidden="true"><span>−60 dB</span><span>−40</span><span>−20</span><span>0</span></div>
+
+        <label>Voice detection</label>
+        <div class="seg" id="voiceSeg" role="group" aria-label="Voice detection">
+          <button data-v="auto" aria-pressed="false">Automatic</button><button data-v="manual" aria-pressed="false">Manual</button>
+        </div>
+        <div id="voiceManual" hidden>
+          <label for="voiceDb">Voice threshold: <span id="voiceDbLabel"></span></label>
+          <input type="range" id="voiceDb" min="-70" max="-5" step="1" aria-describedby="voiceHint">
+        </div>
+        <div class="hint" id="voiceHint"></div>
         <div class="hint">For best accuracy, connect the church soundboard's output instead of using the laptop microphone.</div>
 
         <h3>Performance</h3>

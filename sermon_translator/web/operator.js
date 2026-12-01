@@ -47,6 +47,7 @@ async function refresh() {
   document.querySelector('[data-lang="ja"]').checked = s.target_langs.includes("ja");
 
   renderKeysSummary(s);
+  renderVoice(s);
   const hw = state.hardware || {};
   $("hardwareInfo").textContent = hw.engine
     ? `Detected: ${hw.gpus.length ? hw.gpus.join(", ") : "no graphics card reported"}. Speech recognition will run on: ${hw.engine_label}.`
@@ -211,6 +212,43 @@ $("testClaudeKey").addEventListener("click", (e) => runTest(e.target, "testClaud
   return res.ok ? { ok: true, message: `✓ Works (${res.ms} ms): ${res.text}` } : res;
 }));
 
+// ---------- voice detection threshold ----------
+const toDb = (rms) => 20 * Math.log10(Math.max(rms, 1e-6));
+const dbPct = (db) => Math.max(0, Math.min(100, (db + 60) / 60 * 100));  // meter shows -60..0 dB
+let dragging = false;
+
+function renderVoice(s) {
+  const manual = s.voice_threshold_mode === "manual";
+  document.querySelectorAll("#voiceSeg button").forEach((b) => {
+    const on = b.dataset.v === s.voice_threshold_mode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  $("voiceManual").hidden = !manual;
+  if (!dragging) $("voiceDb").value = s.voice_threshold_db;
+  $("voiceDbLabel").textContent = `${Math.round(s.voice_threshold_db)} dB`;
+  $("voiceHint").textContent = manual
+    ? "Sound louder than the line counts as voice. Set it just above where the bar sits when nobody is speaking, and below where it goes when the pastor speaks."
+    : "Learns the room's background noise by itself. The line shows the current threshold; switch to Manual if speech is missed or noise gets through.";
+  if (manual) $("thresholdMark").style.left = dbPct(s.voice_threshold_db) + "%";
+}
+
+async function setVoice(change) {
+  const r = await api("/api/voice", change);
+  Object.assign(state.settings, r);
+  renderVoice(state.settings);
+}
+$("voiceSeg").addEventListener("click", (e) => e.target.dataset.v && setVoice({ voice_threshold_mode: e.target.dataset.v }));
+$("voiceDb").addEventListener("input", (e) => {
+  dragging = true;
+  $("voiceDbLabel").textContent = `${e.target.value} dB`;
+  $("thresholdMark").style.left = dbPct(Number(e.target.value)) + "%";
+});
+$("voiceDb").addEventListener("change", async (e) => {
+  await setVoice({ voice_threshold_db: Number(e.target.value) });
+  dragging = false;
+});
+
 // ---------- lasting problems (shown above the captions until they're fixed) ----------
 const problems = {};
 function renderProblems() {
@@ -299,7 +337,11 @@ setInterval(async () => {
 connectFeed((ev) => {
   switch (ev.type) {
     case "status": renderStatus(ev); if (ev.state === "error") addWarning(ev.message); break;
-    case "level": $("level").style.width = Math.min(100, Math.sqrt(ev.rms) * 220) + "%"; break;
+    case "level":
+      $("level").style.width = dbPct(toDb(ev.rms)) + "%";
+      $("level").classList.toggle("over", ev.threshold != null && ev.rms >= ev.threshold);
+      if (ev.threshold != null && !dragging) $("thresholdMark").style.left = dbPct(toDb(ev.threshold)) + "%";
+      break;
     case "warning": addWarning(ev.message); break;
     case "display": renderDisplay(ev); break;
     case "problem": problems[ev.stage] = ev.message; renderProblems(); break;
