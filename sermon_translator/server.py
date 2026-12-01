@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, glossary, keys
+from . import __version__, glossary, keys, portable
 from .audio import FileSource, MicSource, list_input_devices
 from .config import CLAUDE_MODELS, MODES, TRANSCRIPT_DIR, Settings
 from .pipeline import Pipeline
@@ -129,6 +129,7 @@ class Controller:
         self.presenter = None
         # Set by the desktop app: save_file(filename, bytes) -> path or None (native Save dialog).
         self.save_file = None
+        self.prepare_job = portable.PrepareJob()
 
     def _on_event(self, event: dict) -> None:
         if event["type"] == "usage":
@@ -214,6 +215,9 @@ def create_app(controller: Controller) -> FastAPI:
         controller.broadcaster.loop = asyncio.get_running_loop()
         yield
         controller.pipeline.stop()
+        drive = portable.ollama()
+        if drive is not None:
+            drive.stop()
 
     app = FastAPI(title="Sermon Translator", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
@@ -278,6 +282,38 @@ def create_app(controller: Controller) -> FastAPI:
             name += ".csv"
         path = controller.save_file(name, str(data.get("content", "")).encode("utf-8"))
         return {"desktop": True, "path": path}
+
+    # ---- portable mode (USB drive) ----
+    @app.get("/api/portable")
+    def get_portable():
+        return portable.status(controller.settings, controller.prepare_job)
+
+    @app.post("/api/portable/enable")
+    def enable_portable(data: dict):
+        try:
+            path = portable.enable(copy_key=bool(data.get("copy_key")))
+        except Exception as e:
+            raise HTTPException(400, str(e))
+        return {"ok": True, "data_dir": str(path), "restart": True}
+
+    @app.post("/api/portable/disable")
+    def disable_portable():
+        portable.disable()
+        return {"ok": True, "restart": True}
+
+    @app.post("/api/portable/prepare")
+    def prepare_portable(data: dict):
+        if not portable.config.PORTABLE:
+            raise HTTPException(400, "Portable mode is off.")
+        if controller.pipeline.state in ("running", "loading"):
+            raise HTTPException(409, "Stop translation before preparing the drive.")
+        st = portable.status(controller.settings, controller.prepare_job)
+        if data.get("translation", True) and st.get("fat") and not st["ollama"]["model_ready"]:
+            raise HTTPException(400, "This drive is formatted as FAT32, which can't hold files over 4 GB. "
+                                     "Reformat it as exFAT first (this erases it).")
+        controller.prepare_job.start(controller.settings, speech=bool(data.get("speech", True)),
+                                     translation=bool(data.get("translation", True)))
+        return controller.prepare_job.snapshot()
 
     @app.get("/api/presenter")
     def get_presenter():

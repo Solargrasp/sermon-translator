@@ -140,6 +140,26 @@
 
         <div class="row" style="margin-top:16px"><button class="primary" id="saveSettings">Save settings</button><span class="hint" id="saveMsg"></span></div>
 
+        <div id="portableSection">
+          <h3>Portable mode (USB drive)</h3>
+          <div class="hint" id="portableIntro"></div>
+
+          <div id="portableOff" hidden>
+            <label class="inline"><input type="checkbox" id="portableCopyKey" checked> Also keep my API key on the drive</label>
+            <div class="hint">Anyone who has the drive could use the key. Setting a monthly spending limit in the Anthropic console limits the risk.</div>
+            <button id="portableEnable" style="margin-top:8px">Turn on portable mode</button>
+          </div>
+
+          <div id="portableOn" hidden>
+            <ul class="checklist" id="portableChecklist" aria-live="polite"></ul>
+            <div class="hint" id="portableDrive"></div>
+            <button class="primary" id="portablePrepare" style="margin-top:8px">Prepare this drive for offline use</button>
+            <div class="progress" id="portableProgress" hidden><div></div></div>
+            <div class="hint" id="portableMsg" role="status" aria-live="polite"></div>
+            <button class="linkish" id="portableDisable">Turn off portable mode</button>
+          </div>
+        </div>
+
         <div id="usageSection">
           <h3>Usage &amp; costs</h3>
           <div class="hint">Estimated cost of each past service (tokens, minutes, dollars). Opens in your web browser; hidden while a service is live.</div>
@@ -249,5 +269,6 @@
 </dialog>
 <script type="module" src="/static/operator.js"></script>
 <script type="module" src="/static/glossary.js"></script>
+<script type="module" src="/static/portable.js"></script>
 </body>
 </html>

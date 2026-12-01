@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
@@ -11,8 +13,57 @@ import platformdirs
 APP_NAME = "SermonTranslator"
 APP_DISPLAY_NAME = "Sermon Translator"
 
-CONFIG_DIR = Path(platformdirs.user_config_dir(APP_NAME, appauthor=False))
-TRANSCRIPT_DIR = Path(platformdirs.user_documents_dir()) / APP_NAME
+# ---------------------------------------------------------------------------
+# Portable mode (e.g. running from a USB drive)
+#
+# If a file named portable.txt sits next to the app, everything the app keeps
+# (settings, glossary, API keys, transcripts, usage, speech model, Ollama and
+# its translation model) is stored in a "SermonTranslator-data" folder beside
+# it instead of in this computer's user folders.
+#   Windows: E:\Sermon Translator\portable.txt  (next to SermonTranslator.exe)
+#   Mac:     /Volumes/USB/portable.txt          (next to "Sermon Translator.app")
+# ---------------------------------------------------------------------------
+PORTABLE_MARKER = "portable.txt"
+PORTABLE_DATA_FOLDER = "SermonTranslator-data"
+PORTABLE_ENV = "SERMON_TRANSLATOR_PORTABLE"  # for development: a data folder path
+
+
+def app_folder() -> Path | None:
+    """Folder holding the installed app: the .exe's folder, or the folder containing the .app.
+    None when running from source."""
+    if not getattr(sys, "frozen", False):
+        return None
+    exe = Path(sys.executable).resolve()
+    for parent in exe.parents:
+        if parent.suffix == ".app":
+            return parent.parent
+    return exe.parent
+
+
+def _portable_data_dir() -> Path | None:
+    if os.environ.get(PORTABLE_ENV):
+        return Path(os.environ[PORTABLE_ENV]).resolve()
+    folder = app_folder()
+    if folder is not None and (folder / PORTABLE_MARKER).exists():
+        return folder / PORTABLE_DATA_FOLDER
+    return None
+
+
+PORTABLE_DIR = _portable_data_dir()
+PORTABLE = PORTABLE_DIR is not None
+
+if PORTABLE:
+    CONFIG_DIR = PORTABLE_DIR / "config"
+    TRANSCRIPT_DIR = PORTABLE_DIR / "transcripts"
+    MODELS_DIR = PORTABLE_DIR / "models"
+    # Speech models (Whisper, via Hugging Face) download into the portable folder.
+    # Must be set before huggingface_hub is imported, which happens later on demand.
+    os.environ["HF_HOME"] = str(MODELS_DIR / "huggingface")
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")  # USB drives can't store symlinks
+else:
+    CONFIG_DIR = Path(platformdirs.user_config_dir(APP_NAME, appauthor=False))
+    TRANSCRIPT_DIR = Path(platformdirs.user_documents_dir()) / APP_NAME
+    MODELS_DIR = None
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 
 log = logging.getLogger(__name__)

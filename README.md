@@ -50,6 +50,20 @@ Every service records how many tokens and cloud-speech minutes it used. To see i
 
 ![Usage page (sample data)](docs/screens/usage.png)
 
+## Portable mode (run from a USB drive)
+
+Everything the app keeps can live on a USB drive next to the app: settings, glossary, API key, transcripts, usage history, the Whisper speech model, and offline translation (Ollama plus its translation model, which runs straight from the drive). Plug the drive into any computer and press Start; nothing is installed on that computer.
+
+**The drive:** at least **32 GB**, formatted **exFAT** (FAT32 can't hold the 4.7 GB translation model; reformatting erases the drive), ideally USB 3. Space used: about 9 GB for one type of computer, about 12 GB to support both Windows and Mac on one drive.
+
+**Windows:** run the installer, choose a folder on the USB drive (e.g. `E:\Sermon Translator`), and on the next page tick **Portable (USB drive)**. Nothing is added to the computer (no Start menu entry, uninstaller or registry entry).
+
+**Mac:** drag the app from the .dmg onto the USB drive with Finder, open it from there, then **Settings → Portable mode → Turn on portable mode** and restart the app.
+
+**Then, at home:** **Settings → Portable mode → Prepare this drive for offline use** downloads the speech model, Ollama and the translation model onto the drive, with progress. A drive used on both Windows and Mac needs this step once on each (the programs differ; the translation model is shared).
+
+Portable mode is switched on by a `portable.txt` file next to the app; delete it to go back to normal. If the API key is kept on the drive, anyone with the drive could use it, so set a monthly spending limit in the Anthropic console.
+
 ## Hardware guide (local Whisper)
 
 | Computer | Expected |

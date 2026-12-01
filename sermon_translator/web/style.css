@@ -171,3 +171,17 @@ header button.blank-on { background: var(--warn); border-color: var(--warn); col
 .import-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 .gloss-table tr.mark-new td.c-num { box-shadow: inset 3px 0 var(--good); }
 .gloss-table tr.mark-updated td.c-num { box-shadow: inset 3px 0 var(--warn); }
+
+/* ---- portable mode ---- */
+label.inline { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 13px; }
+.checklist { list-style: none; padding: 0; margin: 8px 0 4px; font-size: 13px; }
+.checklist li { padding: 3px 0 3px 22px; position: relative; }
+.checklist li::before { position: absolute; left: 0; content: "○"; color: var(--muted); }
+.checklist li.ok::before { content: "✓"; color: var(--good); }
+.checklist li.bad::before { content: "!"; color: var(--bad); font-weight: 700; left: 4px; }
+.progress { height: 8px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; margin-top: 10px; }
+.progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.progress.indeterminate div { width: 30% !important; animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+button.linkish { background: none; border: 0; padding: 0; margin-top: 10px; color: var(--muted); text-decoration: underline; font-size: 12px; }
+.warn-text { color: var(--warn); }

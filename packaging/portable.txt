@@ -1,0 +1,3 @@
+This file switches Sermon Translator to portable mode.
+Everything it keeps is stored in the SermonTranslator-data folder next to it.
+Delete this file to go back to storing data on the computer.

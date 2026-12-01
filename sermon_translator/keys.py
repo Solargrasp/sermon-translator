@@ -3,6 +3,9 @@
 Keys are kept in the operating system's credential store (macOS Keychain,
 Windows Credential Manager) via `keyring`. Environment variables override
 stored keys, which is handy for development.
+
+In portable mode (USB drive) keys are stored in a file in the portable data
+folder instead, so they travel with the drive.
 """
 from __future__ import annotations
 
@@ -10,7 +13,7 @@ import json
 import logging
 import os
 
-from .config import CONFIG_DIR
+from .config import CONFIG_DIR, PORTABLE
 
 SERVICE = "sermon-translator"
 ENV_VARS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
@@ -20,6 +23,8 @@ log = logging.getLogger(__name__)
 
 
 def _keyring():
+    if PORTABLE:
+        return None  # the computer's key store doesn't move with the USB drive
     try:
         import keyring
         from keyring.backends import fail

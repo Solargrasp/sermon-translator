@@ -29,20 +29,25 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 CloseApplications=yes
+; Portable (USB) installs leave nothing on the computer: no uninstaller or registry entry.
+Uninstallable=not WizardIsTaskSelected('portable')
 WizardStyle=modern
+DisableProgramGroupPage=yes
 
 [Files]
 Source: "..\dist\SermonTranslator\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "portable.txt"; DestDir: "{app}"; Tasks: portable
 
 [InstallDelete]
 ; Remove files from a previous version/edition so they don't linger.
 Type: filesandordirs; Name: "{app}\_internal"
 
 [Icons]
-Name: "{group}\Sermon Translator"; Filename: "{app}\SermonTranslator.exe"
-Name: "{autodesktop}\Sermon Translator"; Filename: "{app}\SermonTranslator.exe"; Tasks: desktopicon
+Name: "{group}\Sermon Translator"; Filename: "{app}\SermonTranslator.exe"; Tasks: not portable
+Name: "{autodesktop}\Sermon Translator"; Filename: "{app}\SermonTranslator.exe"; Tasks: desktopicon and not portable
 
 [Tasks]
+Name: "portable"; Description: "Portable (USB drive): keep everything in the folder chosen on the previous page, including the API key, speech model and offline translation. Nothing is added to this computer."; Flags: unchecked
 Name: "desktopicon"; Description: "Create a desktop shortcut"
 
 [Run]

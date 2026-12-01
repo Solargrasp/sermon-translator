@@ -17,18 +17,25 @@ class OllamaTranslator:
         self.url = url.rstrip("/")
         self.name = f"Ollama ({model}, local)"
         self._http = httpx.Client(timeout=httpx.Timeout(30.0, connect=2.0))
+        self.on_drive = False  # True when Ollama runs from the USB drive (portable mode)
 
     def check(self) -> None:
         try:
             r = self._http.get(f"{self.url}/api/tags")
             r.raise_for_status()
         except Exception:
+            if self.on_drive:
+                raise RuntimeError("Offline translation on this drive didn't start. "
+                                   "Try Settings → Portable mode → Prepare this drive again.") from None
             raise RuntimeError(
                 "Ollama is not running. Install it from ollama.com and start it, "
                 f"then run:  ollama pull {self.model}"
             ) from None
         names = {m.get("name", "") for m in r.json().get("models", [])}
         if self.model not in names and f"{self.model}:latest" not in names:
+            if self.on_drive:
+                raise RuntimeError(f"The translation model {self.model} isn't on this drive yet. "
+                                   "Use Settings → Portable mode → Prepare this drive.")
             raise RuntimeError(f"Ollama model '{self.model}' is not installed. Run:  ollama pull {self.model}")
 
     def warm_up(self) -> None:

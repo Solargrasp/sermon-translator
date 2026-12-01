@@ -11,7 +11,16 @@ def create_translator(kind: str, settings: Settings) -> Translator:
 
         return ClaudeTranslator(model=settings.claude_model, effort=settings.claude_effort)
     if kind == "ollama":
+        from .. import portable
         from .ollama import OllamaTranslator
 
-        return OllamaTranslator(model=settings.ollama_model, url=settings.ollama_url)
+        url = settings.ollama_url
+        drive = portable.ollama()
+        if drive is not None and drive.installed():
+            url = drive.ensure_running()  # portable mode: Ollama runs from the USB drive
+        translator = OllamaTranslator(model=settings.ollama_model, url=url)
+        if drive is not None and drive.installed():
+            translator.name = f"Ollama ({settings.ollama_model}, from this drive)"
+            translator.on_drive = True
+        return translator
     raise ValueError(f"unknown translator {kind}")

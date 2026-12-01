@@ -10,6 +10,10 @@ Live Korean → English sermon captions for your laptop, projector and congregan
 
 Not sure which Windows file? Choose the first one. It works on every PC, and if it finds an NVIDIA card it will tell you the NVIDIA edition would be faster. Installing one edition over the other is fine.
 
+## New in this version
+
+- **Portable mode:** install onto a USB drive and run it on any computer, with everything on the drive: settings, glossary, API key, transcripts, the speech model and offline translation (Ollama). On Windows, tick **Portable (USB drive)** in the installer; on Mac, copy the app to the drive and use **Settings → Portable mode**. Then **Prepare this drive for offline use** downloads the rest. Use a 32 GB+ drive formatted as exFAT.
+
 ## First-time setup
 
 1. **Windows:** if a blue "Windows protected your PC" box appears, click **More info → Run anyway**.
