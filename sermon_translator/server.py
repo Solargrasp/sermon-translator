@@ -47,7 +47,7 @@ PUBLIC_PATHS = {"/view", "/overlay", "/present", "/ws", "/api/qr.svg", "/favicon
 PUBLIC_PREFIXES = ("/static/",)
 # "testclient" is the address the test framework uses; real network clients are always IPs.
 _LOOPBACK = {"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost", "testclient"}
-_own_ip = {"value": None, "at": 0.0}
+_own_ip = {"value": None, "at": float("-inf")}  # look it up on first use
 
 
 def is_local_client(host: str | None) -> bool:

@@ -57,8 +57,8 @@ class Pipeline:
         self._context: dict[str, collections.deque] = {}
         self._glossary = []
         self._speeds: collections.deque = collections.deque(maxlen=5)  # recent speech-recognition speeds
-        self._last_speed_warning = 0.0
-        self._last_mt_warning = 0.0
+        self._last_speed_warning = float("-inf")  # never warned yet
+        self._last_mt_warning = float("-inf")
         self._problems: dict[str, str | None] = {}
         self._lock = threading.Lock()
 
