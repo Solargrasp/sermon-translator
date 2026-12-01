@@ -69,6 +69,7 @@
 
         <h3>Performance</h3>
         <div class="stat"><span>Behind speaker (avg of last 10)</span><span id="avgLatency">–</span></div>
+        <div class="stat"><span>Recognition speed</span><span id="asrSpeed" title="Seconds of processing per second of speech. Under 1.0× keeps up; over 1.0× falls behind.">–</span></div>
         <div class="stat"><span>Speech recognition</span><span id="asrEngine">–</span></div>
         <div class="stat"><span>Translation</span><span id="mtEngine">–</span></div>
         <div class="stat"><span>Offline fallback</span><span id="fbEngine">–</span></div>
@@ -246,6 +247,15 @@
       <button type="button" id="glossCancel">Cancel</button>
       <button type="button" class="primary" id="glossSave">Save</button>
     </div>
+  </form>
+</dialog>
+<dialog id="offlineDialog" class="import-dialog" aria-labelledby="offlineTitle" aria-describedby="offlineBody">
+  <form method="dialog" class="import-frame">
+    <h2 id="offlineTitle"></h2>
+    <div id="offlineBody" class="offline-body"></div>
+    <div class="progress" id="offlineProgress" hidden><div></div></div>
+    <p class="hint" id="offlineMsg" role="status" aria-live="polite"></p>
+    <div class="offline-actions" id="offlineActions"></div>
   </form>
 </dialog>
 <dialog id="importDialog" class="import-dialog" aria-labelledby="importTitle">

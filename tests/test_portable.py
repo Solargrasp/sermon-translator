@@ -154,7 +154,9 @@ def test_prepare_drive_installs_ollama_pulls_model_and_runs(tmp_path, monkeypatc
     data = tmp_path / "SermonTranslator-data"
     monkeypatch.setattr(portable.config, "PORTABLE", True)
     monkeypatch.setattr(portable.config, "PORTABLE_DIR", data)
-    monkeypatch.setattr(portable, "_ollama", None)
+    from sermon_translator import offline
+    monkeypatch.setattr(offline, "_managed", None)
+    monkeypatch.setattr(offline, "_known_install_paths", lambda: [])  # ignore any Ollama on this machine
     monkeypatch.setitem(portable.OLLAMA_DOWNLOADS, portable.os_key(), ollama_download)
     import sermon_translator.asr as asr
     fetched = []

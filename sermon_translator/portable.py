@@ -151,15 +151,21 @@ def mac_translocated() -> bool:
 # Ollama running from the drive
 # ---------------------------------------------------------------------------
 class PortableOllama:
-    def __init__(self, data_dir: Path):
+    """Runs Ollama on its own port. By default the app's own copy (in the data folder, or on the
+    USB drive in portable mode); `binary`/`models_dir` point it at an Ollama installed elsewhere."""
+
+    def __init__(self, data_dir: Path, binary: Path | None = None, models_dir: Path | None = None):
         self.root = Path(data_dir) / "ollama"
-        self.models_dir = self.root / "models"
+        self.models_dir = Path(models_dir) if models_dir else self.root / "models"
+        self._binary = Path(binary) if binary else None
         self.bin_dir = self.root / os_key()
         self.url = f"http://127.0.0.1:{OLLAMA_PORT}"
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
 
     def binary(self) -> Path | None:
+        if self._binary is not None:
+            return self._binary if self._binary.is_file() else None
         name = "ollama.exe" if os_key() == "windows" else "ollama"
         if not self.bin_dir.is_dir():
             return None
@@ -196,10 +202,11 @@ class PortableOllama:
                 return self.url
             exe = self.binary()
             if exe is None:
-                raise RuntimeError("Offline translation isn't set up on this drive yet "
-                                   "(Settings → Portable mode → Prepare this drive).")
-            if os_key() != "windows":
+                raise RuntimeError("Offline translation (Ollama) isn't set up yet. Press Start to "
+                                   "choose or download it.")
+            if os_key() != "windows" and not os.access(exe, os.X_OK):
                 exe.chmod(exe.stat().st_mode | 0o111)
+            self.root.mkdir(parents=True, exist_ok=True)
             env = dict(os.environ, OLLAMA_MODELS=str(self.models_dir),
                        OLLAMA_HOST=f"127.0.0.1:{OLLAMA_PORT}", OLLAMA_KEEP_ALIVE="60m")
             self.models_dir.mkdir(parents=True, exist_ok=True)
@@ -246,23 +253,27 @@ class PortableOllama:
             raise RuntimeError("The Ollama download didn't contain the program. Please try again later.")
 
     def pull(self, model: str, progress: Callable[[str, float | None], None]) -> None:
-        """Download a translation model into the drive's Ollama model folder."""
-        self.ensure_running()
-        layers: dict[str, tuple[int, int]] = {}
-        with httpx.stream("POST", self.url + "/api/pull", json={"model": model, "stream": True},
-                          timeout=httpx.Timeout(None, connect=10)) as r:
-            r.raise_for_status()
-            for line in r.iter_lines():
-                if not line.strip():
-                    continue
-                msg = json.loads(line)
-                if msg.get("error"):
-                    raise RuntimeError(f"Ollama couldn't download {model}: {msg['error']}")
-                if msg.get("digest") and msg.get("total"):
-                    layers[msg["digest"]] = (msg.get("completed", 0), msg["total"])
-                done = sum(c for c, _ in layers.values())
-                total = sum(t for _, t in layers.values())
-                progress(f"Downloading translation model {model}…", done / total if total else None)
+        """Download a translation model into this Ollama's model folder."""
+        pull_model(self.ensure_running(), model, progress)
+
+
+def pull_model(url: str, model: str, progress: Callable[[str, float | None], None]) -> None:
+    """Ask a running Ollama to download a model, reporting progress."""
+    layers: dict[str, tuple[int, int]] = {}
+    with httpx.stream("POST", url.rstrip("/") + "/api/pull", json={"model": model, "stream": True},
+                      timeout=httpx.Timeout(None, connect=10)) as r:
+        r.raise_for_status()
+        for line in r.iter_lines():
+            if not line.strip():
+                continue
+            msg = json.loads(line)
+            if msg.get("error"):
+                raise RuntimeError(f"Ollama couldn't download {model}: {msg['error']}")
+            if msg.get("digest") and msg.get("total"):
+                layers[msg["digest"]] = (msg.get("completed", 0), msg["total"])
+            done = sum(c for c, _ in layers.values())
+            total = sum(t for _, t in layers.values())
+            progress(f"Downloading translation model {model} (about 4.7 GB)…", done / total if total else None)
 
 
 def _download(url: str, dest: Path, progress: Callable[[float | None], None]) -> None:
@@ -338,77 +349,31 @@ def _extract(archive: Path, dest: Path) -> None:
 # ---------------------------------------------------------------------------
 # Status and "Prepare this drive"
 # ---------------------------------------------------------------------------
-_ollama: PortableOllama | None = None
-
-
 def ollama() -> PortableOllama | None:
-    global _ollama
+    """The drive's own copy of Ollama (portable mode only)."""
     if not config.PORTABLE:
         return None
-    if _ollama is None:
-        _ollama = PortableOllama(config.PORTABLE_DIR)
-    return _ollama
+    from .offline import managed
+
+    return managed()
 
 
 class PrepareJob:
-    """Downloads everything needed for offline use onto the drive, in the background."""
+    """'Prepare this drive': download everything for offline use onto the drive."""
 
     def __init__(self):
-        self.state: dict = {"running": False}
-        self._lock = threading.Lock()
+        from .offline import DownloadJob
+
+        self._job = DownloadJob()
 
     def snapshot(self) -> dict:
-        with self._lock:
-            return dict(self.state)
-
-    def _set(self, **kw) -> None:
-        with self._lock:
-            self.state.update(kw)
+        return self._job.snapshot()
 
     def start(self, settings, speech: bool, translation: bool) -> None:
-        with self._lock:
-            if self.state.get("running"):
-                return
-            self.state = {"running": True, "message": "Starting…", "fraction": None, "error": None, "done": False}
-        threading.Thread(target=self._run, args=(settings, speech, translation), daemon=True).start()
-
-    def _run(self, settings, speech: bool, translation: bool) -> None:
-        def progress(message: str, fraction: float | None) -> None:
-            self._set(message=message, fraction=fraction)
-
-        try:
-            if speech:
-                from .asr import download_speech_model, speech_model_ready
-
-                if not speech_model_ready(settings):
-                    hf = Path(os.environ.get("HF_HOME", ""))
-                    stop = threading.Event()
-
-                    def watch():  # estimate progress from the folder size
-                        while not stop.wait(1.0):
-                            progress("Downloading speech model (about 1.5 GB)…",
-                                     min(0.99, _folder_size(hf) / SPEECH_MODEL_BYTES))
-
-                    threading.Thread(target=watch, daemon=True).start()
-                    try:
-                        download_speech_model(settings)
-                    finally:
-                        stop.set()
-            if translation:
-                o = ollama()
-                if o is None:
-                    raise RuntimeError("Portable mode is off.")
-                if not o.installed():
-                    o.install(progress)
-                if not o.has_model(settings.ollama_model):
-                    o.pull(settings.ollama_model, progress)
-            self._set(running=False, done=True, message="This drive is ready to use offline.", fraction=1.0)
-        except Exception as e:
-            log.exception("prepare failed")
-            self._set(running=False, error=str(e), message="Preparing the drive failed.")
+        self._job.start(settings, speech=speech, ollama=translation, model=translation)
 
 
-def _folder_size(path: Path) -> int:
+def folder_size(path: Path) -> int:
     total = 0
     for root, _dirs, files in os.walk(path):
         for f in files:

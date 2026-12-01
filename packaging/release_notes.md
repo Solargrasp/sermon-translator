@@ -12,6 +12,9 @@ Not sure which Windows file? Choose the first one. It works on every PC, and if 
 
 ## New in this version
 
+- **Fewer phantom captions:** a new background-noise filter stops room noise, hum and murmur from being "heard" as words (the stray "Thank you" / 감사합니다 lines). On Windows, Whisper's own silence filter adds a second check.
+- **Less lag on slower computers:** faster speech recognition on PCs without an NVIDIA card, automatic catch-up when it falls behind, and a **Recognition speed** reading under Performance with a clear warning (and what to change) if the computer can't keep up.
+- **Nothing downloads without asking:** if Ollama (offline translation) or the speech model is missing, Start shows a popup: choose Ollama's location, download it (with progress), or continue with cloud translation only.
 - **New icon** for the app, installer and download page.
 - **Portable mode:** install onto a USB drive and run it on any computer, with everything on the drive: settings, glossary, API key, transcripts, the speech model and offline translation (Ollama). On Windows, tick **Portable (USB drive)** in the installer; on Mac, copy the app to the drive and use **Settings → Portable mode**. Then **Prepare this drive for offline use** downloads the rest. Use a 32 GB+ drive formatted as exFAT.
 

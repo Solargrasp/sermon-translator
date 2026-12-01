@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, glossary, keys, portable
+from . import __version__, glossary, keys, offline, portable
 from .audio import FileSource, MicSource, list_input_devices
 from .config import CLAUDE_MODELS, MODES, TRANSCRIPT_DIR, Settings
 from .pipeline import Pipeline
@@ -130,6 +130,9 @@ class Controller:
         # Set by the desktop app: save_file(filename, bytes) -> path or None (native Save dialog).
         self.save_file = None
         self.prepare_job = portable.PrepareJob()
+        self.download_job = offline.DownloadJob()
+        # Set by the desktop app: open_file(title) -> path or None (native Open dialog).
+        self.open_file = None
 
     def _on_event(self, event: dict) -> None:
         if event["type"] == "usage":
@@ -215,9 +218,7 @@ def create_app(controller: Controller) -> FastAPI:
         controller.broadcaster.loop = asyncio.get_running_loop()
         yield
         controller.pipeline.stop()
-        drive = portable.ollama()
-        if drive is not None:
-            drive.stop()
+        offline.stop_all()
 
     app = FastAPI(title="Sermon Translator", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
@@ -282,6 +283,52 @@ def create_app(controller: Controller) -> FastAPI:
             name += ".csv"
         path = controller.save_file(name, str(data.get("content", "")).encode("utf-8"))
         return {"desktop": True, "path": path}
+
+    # ---- offline engines: find / choose / download Ollama and the speech model ----
+    @app.get("/api/offline")
+    def get_offline():
+        return offline.status(controller.settings, controller.download_job)
+
+    def use_ollama_path(path: str) -> dict:
+        exe = offline.normalize_path(path or "")
+        if exe is None:
+            raise HTTPException(400, "Ollama wasn't found there. Choose ollama.exe (Windows) or Ollama.app (Mac).")
+        try:
+            version = offline.validate(exe)
+        except RuntimeError as e:
+            raise HTTPException(400, str(e))
+        controller.settings.update({"ollama_path": str(exe)})
+        controller.settings.save()
+        return {"ok": True, "path": str(exe), "version": version,
+                **offline.status(controller.settings, controller.download_job)}
+
+    @app.post("/api/offline/choose")
+    def choose_ollama():
+        if controller.open_file is None:
+            return {"desktop": False}  # browser: the page asks for the path instead
+        path = controller.open_file("Choose Ollama")
+        if not path:
+            return {"desktop": True, "cancelled": True}
+        return {"desktop": True, **use_ollama_path(path)}
+
+    @app.post("/api/offline/path")
+    def set_ollama_path(data: dict):
+        return use_ollama_path(str(data.get("path", "")))
+
+    @app.post("/api/offline/download")
+    def download_offline(data: dict):
+        if controller.pipeline.state in ("running", "loading"):
+            raise HTTPException(409, "Stop translation first.")
+        controller.download_job.start(controller.settings, speech=bool(data.get("speech")),
+                                      ollama=bool(data.get("ollama")), model=bool(data.get("model")))
+        return controller.download_job.snapshot()
+
+    @app.post("/api/offline/skip")
+    def skip_offline_backup():
+        """Use cloud translation only: don't ask about an offline backup again."""
+        controller.settings.update({"fallback_to_local": False})
+        controller.settings.save()
+        return {"ok": True}
 
     # ---- portable mode (USB drive) ----
     @app.get("/api/portable")

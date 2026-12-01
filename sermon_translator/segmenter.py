@@ -20,12 +20,22 @@ FRAME_MS = 30
 FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000  # 480
 PRE_ROLL_FRAMES = 10  # keep 300 ms before speech starts so first syllables aren't clipped
 
+# Noise gate. webrtcvad alone often mistakes fans, hum and room noise for speech, and
+# Whisper turns those chunks into phantom phrases ("감사합니다" -> "Thank you").
+# A frame only counts as speech if it is also clearly louder than the room's background.
+NOISE_GATE_RATIO = 3.0     # speech must be ~10 dB above the background level
+ABSOLUTE_MIN_RMS = 0.003   # ~ -50 dBFS: quieter than this is never speech
+MIN_SPEECH_RATIO = 0.3     # a chunk that is mostly background is dropped
+CALIBRATION_FRAMES = 17    # first 0.5 s measures the room
+NOISE_FLOOR_RISE = 1.003   # per 30 ms frame: background estimate can double in ~7 s
+
 
 @dataclass
 class Segment:
     audio: np.ndarray  # float32 mono 16 kHz
     end_time: float = field(default_factory=time.monotonic)  # when the last audio arrived
     forced_cut: bool = False  # True if cut mid-speech by max length
+    speech_ratio: float = 1.0  # share of frames that were speech
 
     @property
     def duration(self) -> float:
@@ -60,8 +70,26 @@ class Segmenter:
         self._speech_frames = 0
         self._trailing_silence = 0
         self._in_speech = False
+        self.noise_floor: float | None = None  # running estimate of background loudness (RMS)
+        self._calibration: list[float] = []
 
     def _is_speech(self, frame: np.ndarray) -> bool:
+        rms = float(np.sqrt(np.mean(np.square(frame))))
+        if self.noise_floor is None:
+            # Calibrate on the first half second: take a low percentile, so even if the pastor
+            # is already talking, the gaps between words set the level.
+            self._calibration.append(rms)
+            if len(self._calibration) < CALIBRATION_FRAMES:
+                return False
+            self.noise_floor = max(float(np.percentile(self._calibration, 20)), 1e-5)
+        # Track the background ("minimum statistics"): fall quickly toward quieter sound,
+        # creep up slowly otherwise. Pauses between words keep it at the real room level.
+        if rms < self.noise_floor:
+            self.noise_floor += (rms - self.noise_floor) * 0.1
+        else:
+            self.noise_floor = min(self.noise_floor * NOISE_FLOOR_RISE, rms)
+        if rms < max(self.noise_floor * NOISE_GATE_RATIO, ABSOLUTE_MIN_RMS):
+            return False
         pcm = (np.clip(frame, -1.0, 1.0) * 32767).astype(np.int16).tobytes()
         return self._vad.is_speech(pcm, SAMPLE_RATE)
 
@@ -120,7 +148,11 @@ class Segmenter:
         self._pre_roll.clear()
         if speech_frames < self.min_speech_frames:
             return None
-        return Segment(audio=np.concatenate(frames), end_time=speech_end, forced_cut=forced)
+        ratio = speech_frames / max(1, len(frames))
+        if ratio < MIN_SPEECH_RATIO:
+            return None  # mostly background noise: don't let Whisper "hear" words in it
+        return Segment(audio=np.concatenate(frames), end_time=speech_end, forced_cut=forced,
+                       speech_ratio=round(ratio, 2))
 
     def flush(self) -> Segment | None:
         if self._in_speech and self._frames:

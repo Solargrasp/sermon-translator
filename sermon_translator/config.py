@@ -99,11 +99,12 @@ class Settings:
     claude_effort: str = "low"  # low keeps latency down; raise for more careful output
     ollama_model: str = "qwen2.5:7b"
     ollama_url: str = "http://localhost:11434"
+    ollama_path: str = ""  # Ollama program the user chose (empty = find it automatically)
     fallback_to_local: bool = True  # if cloud translation fails (Wi-Fi drops), use Ollama
     context_segments: int = 6  # previous segments shown to the translator
 
     # Chunking: controls the latency/accuracy trade-off
-    vad_aggressiveness: int = 2      # 0-3, higher = stricter about what counts as speech
+    vad_aggressiveness: int = 3      # 0-3, higher = stricter about what counts as speech
     silence_ms: int = 450            # pause that ends a chunk
     short_silence_ms: int = 200      # shorter pause accepted once a chunk is "long enough"
     soft_max_seconds: float = 4.0    # after this, cut at the next short pause

@@ -62,7 +62,7 @@ class FasterWhisperAsr:
             self._model = WhisperModel(self.model_name, device=self.device, compute_type=compute_type)
             # Warm-up: also the first moment missing GPU libraries (cuBLAS/cuDNN) show up,
             # because CTranslate2 only loads them when it first runs the model.
-            self.transcribe(np.zeros(16000, dtype=np.float32), prompt="")
+            self.transcribe(np.zeros(16000, dtype=np.float32), prompt="", use_vad=False)
         except Exception:
             if not has_cuda:
                 raise
@@ -72,19 +72,23 @@ class FasterWhisperAsr:
                    "Install the NVIDIA edition for faster speech recognition…")
             self.device = "cpu"
             self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
-            self.transcribe(np.zeros(16000, dtype=np.float32), prompt="")
+            self.transcribe(np.zeros(16000, dtype=np.float32), prompt="", use_vad=False)
             gpu_note = " · NVIDIA edition recommended"
         self.name = f"faster-whisper {self.model_name} ({self.device.upper()}{gpu_note})"
 
-    def transcribe(self, audio: np.ndarray, prompt: str) -> AsrResult:
+    def transcribe(self, audio: np.ndarray, prompt: str, use_vad: bool = True) -> AsrResult:
         segments, _info = self._model.transcribe(
             audio,
             language=self.language,
             task="transcribe",
-            beam_size=5 if self.device == "cuda" else 2,
+            # On the CPU, greedy decoding (beam 1) is roughly twice as fast with little loss.
+            beam_size=5 if self.device == "cuda" else 1,
             initial_prompt=prompt or None,
             condition_on_previous_text=False,
-            vad_filter=False,  # chunking already did VAD
+            # Silero speech detector inside faster-whisper: strips any non-speech the chunker
+            # let through, which is what Whisper turns into phantom "감사합니다 / Thank you".
+            vad_filter=use_vad,
+            vad_parameters={"min_silence_duration_ms": 300, "speech_pad_ms": 200},
             without_timestamps=True,
             temperature=[0.0, 0.2, 0.4],
         )

@@ -187,3 +187,10 @@ button.linkish { background: none; border: 0; padding: 0; margin-top: 10px; colo
 .warn-text { color: var(--warn); }
 
 header h1 .logo { vertical-align: -5px; margin-right: 9px; border-radius: 6px; }
+.offline-body p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.offline-body .size { color: var(--muted); font-size: 13px; }
+.offline-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.offline-actions button { text-align: left; padding: 10px 14px; }
+.offline-actions button small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.offline-actions button.primary small { color: #0b1220b3; }
+.offline-actions .cancel { align-self: flex-end; text-align: center; }

@@ -37,11 +37,11 @@ def test_segmenter_short_pause_after_soft_max_and_hard_cut():
     seg = Segmenter(vad=EnergyVad(), silence_ms=450, short_silence_ms=200,
                     soft_max_seconds=4.0, max_chunk_seconds=7.0)
     # 0.25 s pause after 5 s of speech: below silence_ms, but past soft max -> cut
-    out = seg.feed(np.concatenate([tone(5.0), silence(0.25), tone(1.0)]))
+    out = seg.feed(np.concatenate([silence(0.6), tone(5.0), silence(0.25), tone(1.0)]))
     assert len(out) == 1 and not out[0].forced_cut
     # continuous speech is hard-cut at max length
     seg2 = Segmenter(vad=EnergyVad(), max_chunk_seconds=7.0)
-    out2 = seg2.feed(tone(15.0))
+    out2 = seg2.feed(np.concatenate([silence(0.6), tone(15.0)]))
     assert len(out2) == 2 and all(s.forced_cut for s in out2)
     assert abs(out2[0].duration - 7.0) < 0.1
 
@@ -90,14 +90,16 @@ class FakeTranslator:
 
 
 class ListSource:
-    def __init__(self, audio):
+    def __init__(self, audio, speed=10.0):
         self.audio = audio
+        self.speed = speed  # x real time; chunks reach Whisper at a realistic pace
         self.on_finished = None
 
     def start(self, cb):
         def run():
             for i in range(0, len(self.audio), 480):
                 cb(self.audio[i:i + 480])
+                time.sleep(0.03 / self.speed)
             if self.on_finished:
                 self.on_finished()
         threading.Thread(target=run, daemon=True).start()
@@ -106,7 +108,7 @@ class ListSource:
         pass
 
 
-def run_pipeline(settings, translators):
+def run_pipeline(settings, translators, asr=None, speed=10.0):
     from sermon_translator import pipeline as pl
 
     pl.Segmenter = lambda **kw: Segmenter(vad=EnergyVad(), **kw)
@@ -118,10 +120,10 @@ def run_pipeline(settings, translators):
         if e["type"] == "status" and e["state"] in ("idle", "error"):
             done.set()
 
-    p = pl.Pipeline(settings, emit, asr_factory=lambda s: FakeAsr(),
+    p = pl.Pipeline(settings, emit, asr_factory=lambda s: asr or FakeAsr(),
                     mt_factory=lambda kind, s: translators[kind])
     audio = np.concatenate([silence(0.3), tone(1.0), silence(0.6), tone(1.0), silence(0.6), tone(1.0), silence(0.6)])
-    p.start(ListSource(audio))
+    p.start(ListSource(audio, speed))
     assert done.wait(15), events
     return events
 
@@ -153,3 +155,73 @@ def test_pipeline_full_local_mode_uses_ollama():
     events = run_pipeline(s, {"claude": FakeTranslator("claude", fail=True), "ollama": FakeTranslator("ollama")})
     trans = [e for e in events if e["type"] == "translation"]
     assert len(trans) == 3 and all(e["engine"] == "ollama" for e in trans)
+
+
+class SlowAsr(FakeAsr):
+    """Takes longer than real time, like a weak laptop CPU."""
+
+    def __init__(self):
+        super().__init__()
+        self.durations = []
+
+    def transcribe(self, audio, prompt):
+        self.durations.append(len(audio) / SAMPLE_RATE)
+        time.sleep(0.4)
+        return super().transcribe(audio, prompt)
+
+
+def test_pipeline_catches_up_by_combining_waiting_chunks_and_warns_when_too_slow():
+    s = Settings()
+    asr = SlowAsr()
+    events = run_pipeline(s, {"claude": FakeTranslator("claude"), "ollama": FakeTranslator("ollama")},
+                          asr=asr, speed=20.0)
+    # chunks 2 and 3 queued up while chunk 1 was processed, so they went through Whisper together
+    assert len(asr.durations) == 2 and asr.durations[1] > asr.durations[0] * 1.8
+    trans = [e for e in events if e["type"] == "translation"]
+    assert len(trans) == 2 and all(e["rtf"] is not None for e in trans)
+
+
+class AlwaysSpeechVad:
+    """Worst case: a detector that calls fan/room noise speech (webrtcvad often does)."""
+
+    def is_speech(self, pcm, rate):
+        return True
+
+
+def test_noise_gate_ignores_steady_room_noise_but_keeps_speech():
+    rng = np.random.default_rng(0)
+    noise = lambda sec: (rng.standard_normal(int(sec * SAMPLE_RATE)) * 0.01).astype(np.float32)  # noqa: E731
+    seg = Segmenter(vad=AlwaysSpeechVad())
+    # 20 s of fan noise: without the gate this would become ~3 chunks of "감사합니다"
+    assert seg.feed(noise(20.0)) == []
+    assert seg.noise_floor > 0.005
+    # the pastor speaks over the same noise
+    out = seg.feed(np.concatenate([tone(2.0) + noise(2.0), noise(1.0)]))
+    assert len(out) == 1 and 1.8 < out[0].duration < 2.8
+
+
+def test_phantom_thank_you_is_dropped_but_real_speech_kept():
+    from sermon_translator.filters import AsrResult, clean
+    # typical hallucination on noise: Whisper itself is unsure there was speech
+    assert clean(AsrResult("감사합니다.", no_speech_prob=0.45, avg_logprob=-0.4)) is None
+    assert clean(AsrResult("Thank you.", no_speech_prob=0.1, avg_logprob=-0.3), speech_ratio=0.4) is None
+    assert clean(AsrResult("네.", no_speech_prob=0.7, avg_logprob=-0.2)) is None
+    # a clearly spoken "감사합니다" (e.g. ending the sermon) still comes through
+    assert clean(AsrResult("감사합니다.", no_speech_prob=0.02, avg_logprob=-0.2), speech_ratio=0.9) == "감사합니다."
+    # normal sentences are untouched even when slightly uncertain
+    assert clean(AsrResult("하나님께 감사합니다.", no_speech_prob=0.4)) == "하나님께 감사합니다."
+
+
+def test_speed_warning_when_computer_cannot_keep_up():
+    from sermon_translator import pipeline as pl
+    events = []
+    p = pl.Pipeline(Settings(), events.append, asr_factory=lambda s: None, mt_factory=lambda k, s: None)
+    for rtf in (0.5, 0.6, 0.5):
+        p._check_speed(rtf)
+    assert not events  # keeping up: quiet
+    p2 = pl.Pipeline(Settings(), events.append, asr_factory=lambda s: None, mt_factory=lambda k, s: None)
+    for rtf in (1.4, 1.6, 1.5):
+        p2._check_speed(rtf)
+    assert len(events) == 1 and "too slow" in events[0]["message"] and "1.5 s for every 1 s" in events[0]["message"]
+    p2._check_speed(1.5)
+    assert len(events) == 1  # at most once a minute

@@ -117,6 +117,20 @@ def _save_dialog(window, filename: str, data: bytes) -> str | None:
     return str(path)
 
 
+def _open_dialog(window) -> str | None:
+    """System "Open" dialog to pick the Ollama program (ollama.exe, or Ollama.app on a Mac)."""
+    import webview
+
+    kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None)
+    if kind is None:
+        kind = webview.OPEN_DIALOG
+    types = ("Programs (*.exe)", "All files (*.*)") if sys.platform == "win32" else ()
+    result = window.create_file_dialog(kind, allow_multiple=False, file_types=types)
+    if not result:
+        return None
+    return result if isinstance(result, str) else result[0]
+
+
 def _wait_for_server(url: str, timeout: float = 15.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -169,6 +183,7 @@ def main(argv: list[str] | None = None) -> None:
             # Closing the operator window also closes the audience screen.
             main_window.events.closed += lambda *a: controller.presenter.close()
             controller.save_file = lambda name, data: _save_dialog(main_window, name, data)
+            controller.open_file = lambda title: _open_dialog(main_window)
             webview.start()
             server.should_exit = True
             controller.pipeline.stop()

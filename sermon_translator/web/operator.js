@@ -1,9 +1,11 @@
 import { connectFeed, CaptionList, el } from "/static/common.js";
+import { ensureReady } from "/static/offline.js";
 
 const $ = (id) => document.getElementById(id);
 let state = null;
 let pipelineState = "idle";
 const latencies = [];
+const speeds = [];
 
 const captions = new CaptionList($("captions"), { lang: "en", showSource: true });
 
@@ -96,6 +98,10 @@ $("device").addEventListener("change", async (e) => {
 
 $("startBtn").addEventListener("click", async () => {
   if (pipelineState === "running" || pipelineState === "loading") return api("/api/stop", {});
+  // Ask before anything is downloaded (Ollama, translation model, speech model).
+  const ready = await ensureReady(() => state.settings);
+  if (ready === "cancel") return;
+  if (ready === "settings-changed") await refresh();
   const s = state.settings;
   if (s.mode !== "local" && !state.keys.anthropic) {
     addWarning("Add an Anthropic API key (API keys tab), or switch to Full Local mode.");
@@ -234,6 +240,13 @@ connectFeed((ev) => {
         if (latencies.length > 10) latencies.shift();
         const avg = latencies.reduce((a, b) => a + b, 0) / latencies.length;
         $("avgLatency").textContent = avg.toFixed(1) + " s";
+        if (ev.rtf != null) {
+          speeds.push(ev.rtf);
+          if (speeds.length > 10) speeds.shift();
+          const sp = speeds.reduce((a, b) => a + b, 0) / speeds.length;
+          $("asrSpeed").textContent = `${sp.toFixed(2)}× ${sp < 0.9 ? "(keeping up)" : "(too slow)"}`;
+          $("asrSpeed").classList.toggle("warn-text", sp >= 0.9);
+        }
       }
       break;
   }

@@ -8,6 +8,7 @@ from __future__ import annotations
 import collections
 import logging
 import queue
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -21,11 +22,12 @@ from .config import Settings
 from .filters import clean
 from .mt import create_translator
 from .mt.protect import translate as translate_with_glossary
-from .segmenter import Segment, Segmenter
+from .segmenter import SAMPLE_RATE, Segment, Segmenter
 
 log = logging.getLogger(__name__)
 
 Emit = Callable[[dict], None]
+MAX_MERGED_SECONDS = 15.0  # when behind, combine waiting chunks up to this length
 _STOP = object()
 
 
@@ -53,6 +55,9 @@ class Pipeline:
         self._seq = 0
         self._context: dict[str, collections.deque] = {}
         self._glossary = []
+        self._speeds: collections.deque = collections.deque(maxlen=5)  # recent speech-recognition speeds
+        self._last_speed_warning = 0.0
+        self._last_mt_warning = 0.0
         self._lock = threading.Lock()
 
     # ---- status -------------------------------------------------------
@@ -183,6 +188,47 @@ class Pipeline:
             for seg in self._segmenter.feed(block):
                 self._asr_q.put(seg)
 
+    def _take_segments(self, first: Segment) -> tuple[Segment, bool]:
+        """If chunks are waiting (we're behind), combine them into one so Whisper runs once
+        instead of several times. Returns (segment, stop_requested)."""
+        segs, stop = [first], False
+        while sum(s.duration for s in segs) < MAX_MERGED_SECONDS:
+            try:
+                nxt = self._asr_q.get_nowait()
+            except queue.Empty:
+                break
+            if nxt is _STOP:
+                stop = True
+                break
+            segs.append(nxt)
+        if len(segs) == 1:
+            return first, stop
+        gap = np.zeros(int(0.2 * SAMPLE_RATE), dtype=np.float32)
+        parts = []
+        for s in segs:
+            parts += [s.audio, gap]
+        total = sum(s.duration for s in segs)
+        ratio = sum(s.speech_ratio * s.duration for s in segs) / total
+        return Segment(audio=np.concatenate(parts[:-1]), end_time=segs[-1].end_time,
+                       forced_cut=segs[-1].forced_cut, speech_ratio=ratio), stop
+
+    def _check_speed(self, rtf: float) -> None:
+        """Warn (at most once a minute) when this computer can't recognise speech in real time."""
+        self._speeds.append(rtf)
+        avg = sum(self._speeds) / len(self._speeds)
+        if len(self._speeds) < 3 or avg < 0.9 or time.monotonic() - self._last_speed_warning < 60:
+            return
+        self._last_speed_warning = time.monotonic()
+        name = getattr(self._asr, "name", "speech recognition")
+        tips = ["choose a smaller Whisper model in Settings (\"medium\", or \"small\" on slow laptops)",
+                "or switch to Full Cloud mode"]
+        if "CPU" in name and sys.platform == "win32":
+            tips.insert(0, "install the NVIDIA edition if this PC has an NVIDIA graphics card")
+        self.emit({"type": "warning", "message":
+                   f"This computer is too slow for live speech recognition ({name}): it takes "
+                   f"{avg:.1f} s for every 1 s of speech, so captions fall further behind. "
+                   f"To fix: {'; '.join(tips)}."})
+
     def _asr_loop(self) -> None:
         prompt = glossary_mod.whisper_prompt(self._glossary)
         previous = ""
@@ -192,11 +238,7 @@ class Pipeline:
                 self._mt_q.put(_STOP)
                 return
             assert isinstance(seg, Segment)
-            backlog = self._asr_q.qsize()
-            if backlog >= 3:
-                self.emit({"type": "warning", "message":
-                           f"Speech recognition is falling behind ({backlog} chunks queued). "
-                           "Consider Hybrid/Cloud mode or a smaller model."})
+            seg, stop_after = self._take_segments(seg)
             t0 = time.monotonic()
             try:
                 result = self._asr.transcribe(seg.audio, prompt=prompt)
@@ -205,18 +247,22 @@ class Pipeline:
                 self.emit({"type": "warning", "message": f"Speech recognition error: {e}"})
                 continue
             asr_ms = int((time.monotonic() - t0) * 1000)
+            rtf = asr_ms / 1000 / max(seg.duration, 0.1)  # 1.0 = exactly real time
+            self._check_speed(rtf)
             if getattr(self._asr, "cloud", False):
                 self.emit({"type": "usage", "kind": "cloud_asr", "model": self._asr.model,
                            "seconds": seg.duration})
-            text = clean(result, previous)
-            if not text:
-                continue
-            previous = text
-            self._seq += 1
-            item = {"id": self._seq, "text": text, "end_time": seg.end_time, "asr_ms": asr_ms,
-                    "duration": round(seg.duration, 2)}
-            self.emit({"type": "source", "id": item["id"], "text": text, "ts": time.time()})
-            self._mt_q.put(item)
+            text = clean(result, previous, speech_ratio=seg.speech_ratio)
+            if text:
+                previous = text
+                self._seq += 1
+                item = {"id": self._seq, "text": text, "end_time": seg.end_time, "asr_ms": asr_ms,
+                        "duration": round(seg.duration, 2), "rtf": round(rtf, 2)}
+                self.emit({"type": "source", "id": item["id"], "text": text, "ts": time.time()})
+                self._mt_q.put(item)
+            if stop_after:
+                self._mt_q.put(_STOP)
+                return
 
     def _mt_loop(self) -> None:
         langs = list(self.settings.target_langs)
@@ -225,6 +271,14 @@ class Pipeline:
                 item = self._mt_q.get()
                 if item is _STOP:
                     return
+                waiting = self._mt_q.qsize()
+                if waiting >= 3 and time.monotonic() - self._last_mt_warning > 60:
+                    self._last_mt_warning = time.monotonic()
+                    self.emit({"type": "warning", "message":
+                               f"Translation is falling behind ({waiting} lines waiting) with "
+                               f"{getattr(self._translator, 'name', 'this translator')}. "
+                               "Offline translation on a laptop's processor is slow; Hybrid mode "
+                               "(cloud translation) keeps up much better."})
                 futures = {lang: pool.submit(self._translate_one, item, lang) for lang in langs}
                 for f in futures.values():
                     f.result()
@@ -255,7 +309,7 @@ class Pipeline:
             "type": "translation", "id": item["id"], "lang": lang, "text": out,
             "source": item["text"], "ts": time.time(),
             "latency": round(time.monotonic() - item["end_time"], 2),
-            "asr_ms": item["asr_ms"], "mt_ms": mt_ms, "engine": engine.name,
+            "asr_ms": item["asr_ms"], "mt_ms": mt_ms, "engine": engine.name, "rtf": item.get("rtf"),
             "fallback": engine is self._fallback,
         })
 

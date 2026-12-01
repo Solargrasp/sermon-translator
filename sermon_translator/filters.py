@@ -26,6 +26,14 @@ HALLUCINATION_PATTERNS = [
 ]
 _HALLUCINATION_RE = re.compile("|".join(HALLUCINATION_PATTERNS), re.IGNORECASE)
 
+# Short phrases Whisper typically invents from noise or silence. Dropped when they make up
+# the whole chunk and the audio doesn't look clearly like speech.
+PHANTOM_SHORT = {
+    "감사합니다", "고맙습니다", "감사합니다 감사합니다", "감사해요", "네", "예", "아", "어", "음", "응",
+    "thank you", "thanks", "thank you for watching", "you", "bye", "okay",
+}
+_PUNCT_RE = re.compile(r"[\s.,!?…~\-\"'“”‘’()]+")
+
 # Filler-only segments are not worth translating.
 _FILLER_RE = re.compile(r"^[\s,.?!…~\-]*((음|어|아|에|그|저|흠|응)[\s,.?!…~\-]*)+$")
 
@@ -46,7 +54,7 @@ def _is_repetitive(text: str) -> bool:
     return bool(re.search(r"(.{1,6})\1{5,}", text.replace(" ", "")))
 
 
-def clean(result: AsrResult, previous_text: str = "") -> str | None:
+def clean(result: AsrResult, previous_text: str = "", speech_ratio: float = 1.0) -> str | None:
     """Return cleaned text, or None if the segment should be dropped."""
     text = re.sub(r"\s+", " ", result.text).strip()
     if not text:
@@ -55,6 +63,12 @@ def clean(result: AsrResult, previous_text: str = "") -> str | None:
         return None
     if result.no_speech_prob > 0.6 and result.avg_logprob < -1.0:
         return None
+    bare = _PUNCT_RE.sub(" ", text).strip().lower()
+    if bare in PHANTOM_SHORT and (result.no_speech_prob > 0.3 or result.avg_logprob < -0.7
+                                  or speech_ratio < 0.6):
+        return None  # e.g. a lone "감사합니다." heard in background noise
+    if len(bare) <= 12 and result.no_speech_prob > 0.6:
+        return None  # very short text from audio Whisper itself thinks is not speech
     if result.compression_ratio > 2.4 or _is_repetitive(text):
         return None
     if _FILLER_RE.match(text):
