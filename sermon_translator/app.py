@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import logging
 import multiprocessing
+from pathlib import Path
 import sys
 import threading
 import time
@@ -100,6 +101,22 @@ class DesktopPresenter:
             w.destroy()
 
 
+def _save_dialog(window, filename: str, data: bytes) -> str | None:
+    """Ask where to save with the system "Save As" dialog, then write the file."""
+    import webview
+
+    save = getattr(getattr(webview, "FileDialog", None), "SAVE", None)
+    if save is None:  # older pywebview
+        save = webview.SAVE_DIALOG
+    result = window.create_file_dialog(save, save_filename=filename,
+                                       file_types=("CSV files (*.csv)", "All files (*.*)"))
+    if not result:
+        return None  # cancelled
+    path = Path(result if isinstance(result, str) else result[0])
+    path.write_bytes(data)
+    return str(path)
+
+
 def _wait_for_server(url: str, timeout: float = 15.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -151,6 +168,7 @@ def main(argv: list[str] | None = None) -> None:
                                                 min_size=(900, 600))
             # Closing the operator window also closes the audience screen.
             main_window.events.closed += lambda *a: controller.presenter.close()
+            controller.save_file = lambda name, data: _save_dialog(main_window, name, data)
             webview.start()
             server.should_exit = True
             controller.pipeline.stop()

@@ -1,4 +1,7 @@
-// Glossary table editor: add/edit/delete terms, mark exact replacements, search, validate.
+// Glossary table editor: add/edit/delete terms, mark exact replacements, search, validate,
+// and import/export as CSV.
+import { decodeBytes, rowsFromCsv, toCsv } from "/static/glossary_csv.js";
+
 const $ = (id) => document.getElementById(id);
 const dialog = $("glossaryDialog");
 const tbody = $("glossRows");
@@ -36,7 +39,8 @@ function toText(list) {
     .join("\n") + "\n";
 }
 const norm = (s) => s.replace(/\s+/g, "");
-const snapshot = () => JSON.stringify(currentRows().filter((r) => r.ko.trim() || r.en.trim()));
+const snapshot = () => JSON.stringify(currentRows().filter((r) => r.ko.trim() || r.en.trim())
+  .map(({ ko, en, ja, exact }) => ({ ko, en, ja, exact })));
 const isDirty = () => snapshot() !== saved;
 
 function currentRows() {
@@ -117,6 +121,7 @@ function render() {
     const tr = document.createElement("tr");
     tr.dataset.i = i;
     tr.hidden = !match;
+    if (r._mark) tr.classList.add("mark-" + r._mark);  // highlight rows added/changed by an import
     if (match) visible++;
     const num = document.createElement("td");
     num.className = "c-num";
@@ -218,7 +223,8 @@ $("glossText").addEventListener("input", updateStatus);
 
 async function save() {
   if (!textMode && problems().size) { updateStatus(); return; }
-  const entries = currentRows().filter((r) => r.ko.trim() && r.en.trim());
+  const entries = currentRows().filter((r) => r.ko.trim() && r.en.trim())
+    .map(({ ko, en, ja, exact }) => ({ ko, en, ja, exact }));
   const data = await api("/api/glossary", { entries });
   load(data);
   $("glossStatus").textContent = `Saved ✓ ${data.entries.length} terms. Applies the next time you press Start.`;
@@ -238,6 +244,126 @@ $("glossCancel").addEventListener("click", closeDialog);
 dialog.addEventListener("cancel", (e) => { e.preventDefault(); closeDialog(); }); // Esc key
 dialog.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+});
+
+// ---------- CSV import ----------
+const importDialog = $("importDialog");
+let pendingImport = null;  // {rows, skipped, name}
+
+$("glossImport").addEventListener("click", () => { $("glossFile").value = ""; $("glossFile").click(); });
+
+$("glossFile").addEventListener("change", async () => {
+  const file = $("glossFile").files[0];
+  if (!file) return;
+  let parsed;
+  try {
+    parsed = rowsFromCsv(decodeBytes(await file.arrayBuffer()));
+  } catch (e) {
+    alert("Could not read that file: " + e.message);
+    return;
+  }
+  if (textMode) setMode(false);
+  pendingImport = { ...parsed, name: file.name };
+  showImportSummary();
+  importDialog.showModal();
+  $(pendingImport.rows.length ? "importMerge" : "importCancel").focus();
+});
+
+function diffImport(imported) {
+  const byKey = new Map(rows.map((r, i) => [norm(r.ko), i]));
+  const added = [], updated = [], same = [];
+  for (const r of imported) {
+    const i = byKey.get(norm(r.ko));
+    if (i === undefined) added.push(r);
+    else {
+      const cur = rows[i];
+      if (cur.en.trim() === r.en && (cur.ja || "").trim() === r.ja && !!cur.exact === r.exact) same.push(r);
+      else updated.push({ before: cur, after: r, index: i });
+    }
+  }
+  return { added, updated, same };
+}
+
+function li(text, cls) {
+  const e = document.createElement("li");
+  e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function showImportSummary() {
+  const { rows: imp, skipped, name } = pendingImport;
+  const { added, updated, same } = diffImport(imp);
+  $("importFile").textContent = name;
+  const ul = $("importSummary");
+  ul.replaceChildren();
+  if (!imp.length) {
+    ul.append(li("No usable terms found. The file needs at least two columns: Korean and English.", "warn"));
+  } else {
+    ul.append(li(`${imp.length} term${imp.length > 1 ? "s" : ""} in the file (${imp.filter((r) => r.exact).length} exact)`));
+    ul.append(li(`${added.length} new`));
+    ul.append(li(`${updated.length} will update a term you already have`, updated.length ? "warn" : ""));
+    ul.append(li(`${same.length} already identical`));
+  }
+  if (skipped.length) ul.append(li(`${skipped.length} row${skipped.length > 1 ? "s" : ""} skipped`, "warn"));
+
+  $("importChangesBox").hidden = !updated.length;
+  $("importChanges").replaceChildren(...updated.map(({ before, after }) => {
+    const parts = [];
+    if (before.en.trim() !== after.en) parts.push(`“${before.en}” → “${after.en}”`);
+    if ((before.ja || "").trim() !== after.ja) parts.push(`Japanese “${before.ja || "–"}” → “${after.ja || "–"}”`);
+    if (!!before.exact !== after.exact) parts.push(after.exact ? "now exact" : "no longer exact");
+    return li(`${after.ko}: ${parts.join(", ")}`);
+  }));
+  $("importSkippedBox").hidden = !skipped.length;
+  $("importSkipped").replaceChildren(...skipped.map((s) => li(`Line ${s.line}: ${s.reason}`)));
+  $("importMerge").disabled = $("importReplace").disabled = !imp.length;
+}
+
+function finishImport(message) {
+  importDialog.close();
+  pendingImport = null;
+  $("glossSearch").value = "";
+  render();
+  $("glossStatus").textContent = message;
+  $("glossStatus").classList.remove("bad");
+  $("glossTableWrap").scrollTop = 0;
+}
+
+$("importMerge").addEventListener("click", () => {
+  const { added, updated } = diffImport(pendingImport.rows);
+  for (const r of rows) delete r._mark;
+  for (const { after, index } of updated) rows[index] = { ...after, _mark: "updated" };
+  // New terms go first: the top of the list is also used for speech-recognition hints.
+  rows.unshift(...added.map((r) => ({ ...r, _mark: "new" })));
+  finishImport(`Imported: ${added.length} added, ${updated.length} updated. Review the highlighted rows, then Save.`);
+});
+
+$("importReplace").addEventListener("click", () => {
+  const n = pendingImport.rows.length;
+  if (!confirm(`Replace all ${rows.length} current terms with the ${n} terms from the file?`)) return;
+  rows = pendingImport.rows.map((r) => ({ ...r }));
+  finishImport(`Replaced with ${n} terms from the file. Review, then Save.`);
+});
+
+$("importCancel").addEventListener("click", () => { importDialog.close(); pendingImport = null; });
+importDialog.addEventListener("cancel", () => { pendingImport = null; });
+
+// ---------- CSV export ----------
+$("glossExport").addEventListener("click", async () => {
+  const csv = toCsv(currentRows());
+  const name = `sermon-glossary-${new Date().toISOString().slice(0, 10)}.csv`;
+  // In the desktop app, use the system "Save As" dialog; in a browser, a normal download.
+  const res = await api("/api/save-file", { filename: name, content: csv }).catch(() => ({ desktop: false }));
+  if (res.desktop) {
+    if (res.path) $("glossStatus").textContent = `Exported to ${res.path}`;
+    return;
+  }
+  const a = Object.assign(document.createElement("a"), {
+    href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: name,
+  });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
 
 api("/api/glossary").then((d) => refreshSummary(d.entries));

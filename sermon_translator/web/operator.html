@@ -188,6 +188,9 @@
       <div class="gloss-tools">
         <label class="visually-hidden" for="glossSearch">Search terms</label>
         <input type="search" id="glossSearch" placeholder="Search terms…" autocomplete="off">
+        <button type="button" id="glossImport" title="Load terms from a spreadsheet (.csv)">Import CSV</button>
+        <button type="button" id="glossExport" title="Save the glossary as a spreadsheet (.csv)">Export CSV</button>
+        <input type="file" id="glossFile" accept=".csv,.tsv,.txt,text/csv" hidden>
         <button type="button" class="primary" id="glossAdd">+ Add term</button>
       </div>
     </div>
@@ -220,6 +223,27 @@
       <button type="button" id="glossReset">Reset to defaults</button>
       <button type="button" id="glossCancel">Cancel</button>
       <button type="button" class="primary" id="glossSave">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="importDialog" class="import-dialog" aria-labelledby="importTitle">
+  <form method="dialog" class="import-frame">
+    <h2 id="importTitle">Import glossary</h2>
+    <p class="import-file" id="importFile"></p>
+    <ul class="import-summary" id="importSummary"></ul>
+    <details id="importChangesBox" hidden>
+      <summary>Show terms that will change</summary>
+      <ul class="import-list" id="importChanges"></ul>
+    </details>
+    <details id="importSkippedBox" hidden>
+      <summary>Show skipped rows</summary>
+      <ul class="import-list" id="importSkipped"></ul>
+    </details>
+    <p class="hint">Nothing is saved until you review the table and press <b>Save</b>.</p>
+    <div class="import-actions">
+      <button type="button" id="importCancel">Cancel</button>
+      <button type="button" id="importReplace">Replace whole list</button>
+      <button type="button" class="primary" id="importMerge">Add &amp; update</button>
     </div>
   </form>
 </dialog>

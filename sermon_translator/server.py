@@ -12,7 +12,7 @@ import socket
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -100,6 +100,8 @@ class Controller:
         self.blank = False
         # Set by the desktop app when it can open a second window on the projector.
         self.presenter = None
+        # Set by the desktop app: save_file(filename, bytes) -> path or None (native Save dialog).
+        self.save_file = None
 
     def _on_event(self, event: dict) -> None:
         if event["type"] == "usage":
@@ -224,6 +226,22 @@ def create_app(controller: Controller) -> FastAPI:
     def post_display(data: dict):
         # Allowed while live: blanking and caption layout are operator actions during a service.
         return controller.set_display(data)
+
+    LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+    @app.post("/api/save-file")
+    def save_file(data: dict, request: Request):
+        # Only the operator's own computer may trigger a Save dialog on it
+        # (the server is also reachable from phones on the church Wi-Fi).
+        if request.client is None or request.client.host not in LOCAL_HOSTS:
+            raise HTTPException(403, "Only available on this computer.")
+        if controller.save_file is None:
+            return {"desktop": False}
+        name = Path(str(data.get("filename") or "export.csv")).name
+        if not name.lower().endswith(".csv"):
+            name += ".csv"
+        path = controller.save_file(name, str(data.get("content", "")).encode("utf-8"))
+        return {"desktop": True, "path": path}
 
     @app.get("/api/presenter")
     def get_presenter():

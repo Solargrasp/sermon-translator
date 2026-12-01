@@ -155,3 +155,19 @@ header button.blank-on { background: var(--warn); border-color: var(--warn); col
 .gloss-status { flex: 1; font-size: 13px; color: var(--muted); }
 .gloss-status.bad { color: var(--bad); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---- glossary CSV import ---- */
+.import-dialog { width: min(560px, 92vw); padding: 0; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--panel); color: var(--text); box-shadow: 0 30px 80px #000c; }
+.import-dialog::backdrop { background: #0008; }
+.import-frame { padding: 20px 22px; margin: 0; }
+.import-frame h2 { margin: 0 0 4px; font-size: 18px; }
+.import-file { margin: 0 0 12px; color: var(--muted); font-size: 13px; word-break: break-all; }
+.import-summary { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; font-size: 14px; }
+.import-summary .warn { color: var(--warn); }
+.import-frame details { margin: 6px 0; font-size: 13px; }
+.import-frame summary { cursor: pointer; color: var(--accent); }
+.import-list { max-height: 160px; overflow-y: auto; margin: 6px 0 0; padding-left: 20px; color: var(--muted); line-height: 1.6; }
+.import-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.gloss-table tr.mark-new td.c-num { box-shadow: inset 3px 0 var(--good); }
+.gloss-table tr.mark-updated td.c-num { box-shadow: inset 3px 0 var(--warn); }

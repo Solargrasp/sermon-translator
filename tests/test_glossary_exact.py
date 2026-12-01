@@ -66,3 +66,23 @@ def test_glossary_api_accepts_table_rows():
         ]}).json()
         assert [(e["ko"], e["exact"]) for e in r["entries"]] == [("새생명교회", True), ("목장", False)]
         assert "! 새생명교회 = New Life Church" in client.get("/api/glossary").json()["text"]
+
+
+def test_save_file_endpoint_is_local_only(tmp_path):
+    controller = Controller(Settings(save_transcripts=False))
+    saved = {}
+
+    def fake_save(name, data):
+        saved[name] = data
+        return str(tmp_path / name)
+
+    app = create_app(controller)
+    local = TestClient(app, client=("127.0.0.1", 50000))
+    remote = TestClient(app, client=("192.168.0.42", 50000))  # e.g. a phone on church Wi-Fi
+    with local, remote:
+        assert local.post("/api/save-file", json={"filename": "g.csv", "content": "x"}).json() == {"desktop": False}
+        controller.save_file = fake_save
+        r = local.post("/api/save-file", json={"filename": "../../evil", "content": "﻿Korean,English\r\n"}).json()
+        assert r["desktop"] and r["path"].endswith("evil.csv")  # path parts stripped, .csv enforced
+        assert saved["evil.csv"].startswith(b"\xef\xbb\xbf")     # UTF-8 BOM kept for Excel
+        assert remote.post("/api/save-file", json={"filename": "g.csv", "content": "x"}).status_code == 403
