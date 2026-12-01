@@ -34,6 +34,12 @@ Uninstallable=not WizardIsTaskSelected('portable')
 WizardStyle=modern
 SetupIconFile=icon.ico
 DisableProgramGroupPage=yes
+; Tells Windows to refresh icons when Setup finishes, so File Explorer shows the new app icon
+; instead of a cached old one.
+ChangesAssociations=yes
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName=Sermon Translator
+VersionInfoDescription=Sermon Translator Setup
 
 [Files]
 Source: "..\dist\SermonTranslator\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion

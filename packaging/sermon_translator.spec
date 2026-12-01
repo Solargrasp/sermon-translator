@@ -64,12 +64,38 @@ if IS_MAC and (ROOT / "packaging" / "icon.icns").exists():
 elif not IS_MAC and (ROOT / "packaging" / "icon.ico").exists():
     icon = str(ROOT / "packaging" / "icon.ico")
 
+# Windows: version details on the .exe (right-click -> Properties -> Details, Task Manager name).
+version_file = None
+if sys.platform == "win32":
+    try:
+        from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, StringStruct,
+                                                         StringTable, VarFileInfo, VarStruct, VSVersionInfo)
+
+        nums = tuple(int(x) for x in VERSION.split(".")[:3]) + (0,)
+        info = VSVersionInfo(
+            ffi=FixedFileInfo(filevers=nums, prodvers=nums),
+            kids=[StringFileInfo([StringTable("040904B0", [
+                      StringStruct("CompanyName", "Sermon Translator"),
+                      StringStruct("FileDescription", "Sermon Translator"),
+                      StringStruct("ProductName", "Sermon Translator"),
+                      StringStruct("FileVersion", VERSION),
+                      StringStruct("ProductVersion", VERSION),
+                      StringStruct("OriginalFilename", "SermonTranslator.exe")])]),
+                  VarFileInfo([VarStruct("Translation", [1033, 1200])])])
+        version_file = str(Path(workpath) / "version_info.txt")
+        Path(version_file).parent.mkdir(parents=True, exist_ok=True)
+        Path(version_file).write_text(str(info), encoding="utf-8")
+    except Exception as e:  # cosmetic only: never fail the build over it
+        print("WARNING: no version details on the .exe:", e)
+        version_file = None
+
 exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
     name="SermonTranslator",
     console=False,
     icon=icon,
+    version=version_file,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="SermonTranslator")
 
