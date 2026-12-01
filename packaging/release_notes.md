@@ -12,6 +12,7 @@ Not sure which Windows file? Choose the first one. It works on every PC, and if 
 
 ## New in this version
 
+- **No more stuck white window:** closing the app now quits it completely (including the speech engine and Ollama helpers). If an old copy is still running in the background, a newly opened one closes it and takes over (never during a live service). A "Starting…" screen shows while it loads from a USB drive.
 - **Updating a USB install is automatic:** the Windows installer now finds your portable (USB) install, suggests that folder and ticks **Portable** for you, so an update doesn't accidentally go onto the computer instead.
 - **Finds Ollama you downloaded before:** an Ollama in the `SermonTranslator-data` folder next to the app (e.g. on your USB drive) is found automatically, even if portable mode got switched off by a reinstall.
 - **Choosing Ollama's location keeps its models:** pointing at a copy the app downloaded (…\SermonTranslator-data\ollama\windows\ollama.exe) uses the translation model stored next to it, instead of asking to download 4.7 GB again.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import logging
 import multiprocessing
+import os
 from pathlib import Path
 import sys
 import threading
@@ -137,6 +138,24 @@ def _open_dialog(window) -> str | None:
     return result if isinstance(result, str) else result[0]
 
 
+def _already_live(port: int, no_window: bool) -> None:
+    """Another copy is in the middle of a live service: tell the user instead of starting."""
+    msg = ("Sermon Translator is already running a live translation in another window. "
+           "Use that window, or stop the translation there first.")
+    logging.warning(msg)
+    if no_window:
+        print(msg)
+        return
+    try:
+        import webview
+
+        webview.create_window(APP_DISPLAY_NAME, html=LOADING_HTML.replace(
+            "Starting… (the first start from a USB drive can take up to a minute)", msg), width=640, height=260)
+        webview.start()
+    except Exception:
+        print(msg)
+
+
 def _wait_for_server(url: str, timeout: float = 15.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -145,6 +164,78 @@ def _wait_for_server(url: str, timeout: float = 15.0) -> None:
             return
         except Exception:
             time.sleep(0.1)
+
+
+LOADING_HTML = """<!doctype html><html><body style="margin:0;height:100vh;display:grid;place-items:center;
+background:#0f1115;color:#9aa3b2;font-family:-apple-system,Segoe UI,sans-serif">
+<div style="text-align:center"><div style="font-size:20px;color:#eef1f6;margin-bottom:8px">Sermon Translator</div>
+Starting… (the first start from a USB drive can take up to a minute)</div></body></html>"""
+
+
+def _port_free(host: str, port: int) -> bool:
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if sys.platform != "win32":
+            # Same as the server itself: ignore connections that just closed (TIME_WAIT).
+            # (On Windows this option would allow sharing a port that's really in use.)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, port))
+            return True
+        except OSError:
+            return False
+
+
+def _other_instance(port: int) -> dict | None:
+    """If another Sermon Translator answers on this port, its status ({'state': ...})."""
+    import json
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=3) as r:
+            data = json.load(r)
+        return data.get("status") if "version" in data else None
+    except Exception:
+        return None
+
+
+def _claim_port(host: str, port: int) -> int:
+    """Make sure we can serve on `port`: close a leftover copy of the app, or pick another port.
+    Returns the port to use, or 0 if another copy is in the middle of a live service."""
+    if _port_free(host, port):
+        return port
+    other = _other_instance(port)
+    if other is not None:
+        if other.get("state") in ("running", "loading"):
+            return 0  # don't interrupt a live service
+        logging.info("Another copy of Sermon Translator is open on port %d; asking it to close", port)
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/quit", data=b"{}", method="POST",
+                                         headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=3)
+        except Exception:
+            pass
+        for _ in range(40):
+            time.sleep(0.25)
+            if _port_free(host, port):
+                return port
+    # Something else (or a frozen copy) holds the port: use the next free one.
+    for candidate in range(port + 1, port + 30):
+        if _port_free(host, candidate):
+            logging.warning("Port %d is busy; using %d instead", port, candidate)
+            return candidate
+    raise RuntimeError(f"No free port near {port}")
+
+
+def _shutdown(controller, server) -> None:
+    """Stop everything, including helper programs, then make sure the process really exits."""
+    server.should_exit = True
+    stopper = threading.Thread(target=controller.shutdown, daemon=True)
+    stopper.start()
+    stopper.join(15)  # don't hang forever on a stuck request
+    logging.info("Sermon Translator closed")
+    logging.shutdown()
+    os._exit(0)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -163,47 +254,58 @@ def main(argv: list[str] | None = None) -> None:
     settings = Settings.load()
     if args.port:
         settings.port = args.port
+    host = "0.0.0.0" if settings.lan_access else "127.0.0.1"
+    port = _claim_port(host, settings.port)
+    if port == 0:
+        _already_live(settings.port, args.no_window)
+        return
     controller = Controller(settings)
+    controller.port = port  # may differ from settings.port for this session only
+    controller.quit = lambda: threading.Thread(target=_shutdown, args=(controller, server), daemon=True).start()
     app = create_app(controller)
 
-    host = "0.0.0.0" if settings.lan_access else "127.0.0.1"
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=settings.port, log_level="warning",
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning",
                                            log_config=None))  # default log config needs a console
     thread = threading.Thread(target=server.run, name="server", daemon=True)
     thread.start()
 
-    local_url = f"http://127.0.0.1:{settings.port}"
-    _wait_for_server(local_url)
+    local_url = f"http://127.0.0.1:{port}"
     logging.info("Operator UI: %s   Phone viewer: %s", local_url, controller.viewer_url())
-
-    if args.simulate:
-        controller.start(file=args.simulate)
 
     if not args.no_window:
         try:
             import webview
 
             controller.presenter = DesktopPresenter(local_url)
-            main_window = webview.create_window(APP_DISPLAY_NAME, local_url, width=1280, height=860,
-                                                min_size=(900, 600))
+            # Show "Starting…" at once (instead of a white window), then the app when it's ready.
+            main_window = webview.create_window(APP_DISPLAY_NAME, html=LOADING_HTML, width=1280, height=860,
+                                                min_size=(900, 600), background_color="#0f1115")
             # Closing the operator window also closes the audience screen.
             main_window.events.closed += lambda *a: controller.presenter.close()
             controller.save_file = lambda name, data: _save_dialog(main_window, name, data)
             controller.open_file = lambda title: _open_dialog(main_window)
-            webview.start()
-            server.should_exit = True
-            controller.pipeline.stop()
+
+            def when_ready():
+                _wait_for_server(local_url, timeout=120)
+                main_window.load_url(local_url)
+                if args.simulate:
+                    controller.start(file=args.simulate)
+
+            webview.start(when_ready)
+            _shutdown(controller, server)  # window closed: quit completely
             return
         except Exception:
             logging.exception("Desktop window unavailable; opening in browser instead")
 
+    _wait_for_server(local_url, timeout=120)
+    if args.simulate:
+        controller.start(file=args.simulate)
     webbrowser.open(local_url)
     try:
         while thread.is_alive():
             thread.join(0.5)
     except KeyboardInterrupt:
-        server.should_exit = True
-        controller.pipeline.stop()
+        _shutdown(controller, server)
 
 
 if __name__ == "__main__":

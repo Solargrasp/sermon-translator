@@ -146,6 +146,7 @@ class Controller:
         self.pipeline = pipeline_factory(self.settings, self._on_event)
         self.last_status: dict = {"type": "status", "state": "idle", "message": "", "engines": {}}
         self.blank = False
+        self.port = self.settings.port  # the port actually served this session
         # Set by the desktop app when it can open a second window on the projector.
         self.presenter = None
         # Set by the desktop app: save_file(filename, bytes) -> path or None (native Save dialog).
@@ -178,6 +179,18 @@ class Controller:
             except Exception:
                 log.exception("transcript write failed")
         self.broadcaster.publish(event)
+
+    quit = None  # set by the desktop app: close this copy completely
+
+    def shutdown(self) -> None:
+        """Stop the translation and every helper program (speech engine, Ollama)."""
+        try:
+            self.pipeline.stop()
+        finally:
+            asr = getattr(self.pipeline, "_asr", None)
+            if asr is not None and hasattr(asr, "close"):
+                asr.close()
+            offline.stop_all()
 
     def start(self, file: str | None = None) -> None:
         if self.settings.save_transcripts:
@@ -215,7 +228,7 @@ class Controller:
 
     def viewer_url(self) -> str:
         host = lan_ip() if self.settings.lan_access else "127.0.0.1"
-        return f"http://{host}:{self.settings.port}/view"
+        return f"http://{host}:{self.port}/view"
 
     def state(self) -> dict:
         return {
@@ -446,6 +459,16 @@ def create_app(controller: Controller) -> FastAPI:
     @app.post("/api/start")
     def start(data: dict | None = None):
         controller.start(file=(data or {}).get("file") or None)
+        return {"ok": True}
+
+    @app.post("/api/quit")
+    def quit_app():
+        """Used by a newly opened copy of the app to close a leftover one (this computer only)."""
+        if controller.pipeline.state in ("running", "loading"):
+            raise HTTPException(409, "A live translation is running.")
+        if controller.quit is None:
+            return {"ok": False}
+        controller.quit()
         return {"ok": True}
 
     @app.post("/api/stop")
