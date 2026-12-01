@@ -47,6 +47,10 @@ async function refresh() {
   document.querySelector('[data-lang="ja"]').checked = s.target_langs.includes("ja");
 
   renderKeysSummary(s);
+  const hw = state.hardware || {};
+  $("hardwareInfo").textContent = hw.engine
+    ? `Detected: ${hw.gpus.length ? hw.gpus.join(", ") : "no graphics card reported"}. Speech recognition will run on: ${hw.engine_label}.`
+    : "";
   $("cloud_asr_provider").value = s.cloud_asr_provider;
   for (const k of ["anthropic", "openai", "elevenlabs"]) {
     const ks = $(`ks-${k}`);

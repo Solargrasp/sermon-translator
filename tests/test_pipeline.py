@@ -225,3 +225,15 @@ def test_speed_warning_when_computer_cannot_keep_up():
     assert len(events) == 1 and "too slow" in events[0]["message"] and "1.5 s for every 1 s" in events[0]["message"]
     p2._check_speed(1.5)
     assert len(events) == 1  # at most once a minute
+
+
+def test_speed_tips_match_the_hardware():
+    from sermon_translator.pipeline import speed_tips
+    igpu = speed_tips("whisper.cpp large-v3-turbo (AMD Radeon(TM) Graphics)", "AMD Radeon(TM) Graphics")
+    assert "built-in graphics" in igpu[0] and "Processor" in igpu[0]
+    assert "built-in graphics" in speed_tips("whisper.cpp large-v3-turbo (AMD Radeon 780M Graphics)",
+                                             "AMD Radeon 780M Graphics")[0]
+    card = speed_tips("whisper.cpp large-v3-turbo (AMD Radeon RX 6700)", "AMD Radeon RX 6700")
+    assert not any("built-in" in t for t in card) and "smaller Whisper model" in card[0]
+    cpu = speed_tips("faster-whisper large-v3-turbo (CPU)")
+    assert any("Full Cloud" in t for t in cpu)

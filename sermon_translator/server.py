@@ -116,6 +116,27 @@ class TranscriptWriter:
         self.path = None
 
 
+def hardware_info(settings: Settings) -> dict:
+    """Graphics hardware Windows reports, and which speech engine Automatic would pick."""
+    try:
+        from .asr import is_apple_silicon, local_engine
+        from .asr.local_whispercpp import capable_gpu, gpu_names
+
+        engine = local_engine(settings)
+        labels = {"mlx": "Apple chip's GPU", "whisper.cpp": "graphics card (whisper.cpp)",
+                  "faster-whisper": "processor" + ("" if engine != "faster-whisper" else "")}
+        if engine == "faster-whisper":
+            from .asr import nvidia_cuda_ready
+
+            if nvidia_cuda_ready():
+                labels["faster-whisper"] = "NVIDIA graphics card (CUDA)"
+        return {"gpus": ["Apple Silicon"] if is_apple_silicon() else list(gpu_names()),
+                "capable_gpu": capable_gpu(), "engine": engine, "engine_label": labels.get(engine, engine)}
+    except Exception:
+        log.exception("hardware detection failed")
+        return {"gpus": [], "capable_gpu": None, "engine": "", "engine_label": ""}
+
+
 class Controller:
     def __init__(self, settings: Settings | None = None, pipeline_factory=Pipeline):
         self.settings = settings or Settings.load()
@@ -208,6 +229,7 @@ class Controller:
             "viewer_url": self.viewer_url(),
             "transcript_dir": str(TRANSCRIPT_DIR),
             "display": self.display(),
+            "hardware": hardware_info(self.settings),
             "presenter": self.presenter_state(),
         }
 

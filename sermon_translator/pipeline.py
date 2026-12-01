@@ -8,6 +8,7 @@ from __future__ import annotations
 import collections
 import logging
 import queue
+import re
 import sys
 import threading
 import time
@@ -236,10 +237,7 @@ class Pipeline:
             return
         self._last_speed_warning = time.monotonic()
         name = getattr(self._asr, "name", "speech recognition")
-        tips = ["choose a smaller Whisper model in Settings (\"medium\", or \"small\" on slow laptops)",
-                "or switch to Full Cloud mode"]
-        if "CPU" in name and sys.platform == "win32":
-            tips.insert(0, "install the NVIDIA edition if this PC has an NVIDIA graphics card")
+        tips = speed_tips(name, getattr(self._asr, "device", ""))
         self.emit({"type": "warning", "message":
                    f"This computer is too slow for live speech recognition ({name}): it takes "
                    f"{avg:.1f} s for every 1 s of speech, so captions fall further behind. "
@@ -328,6 +326,28 @@ class Pipeline:
             "asr_ms": item["asr_ms"], "mt_ms": mt_ms, "engine": engine.name, "rtf": item.get("rtf"),
             "fallback": engine is self._fallback,
         })
+
+
+# Built-in (integrated) graphics: shares the processor's memory and is often slower than a
+# separate card, and on older laptops (e.g. Radeon Vega) can be slower than the processor itself.
+_INTEGRATED_GPU_RE = re.compile(
+    r"radeon\(tm\) graphics|radeon graphics|vega|radeon \d{3}m|intel.*(uhd|iris)", re.I)
+
+
+def speed_tips(engine_name: str, device: str = "") -> list[str]:
+    """What to change when speech recognition can't keep up, for this engine and hardware."""
+    tips = []
+    on_gpu_engine = engine_name.startswith("whisper.cpp")
+    on_cpu = "CPU" in engine_name
+    if on_gpu_engine and not on_cpu and _INTEGRATED_GPU_RE.search(device or engine_name):
+        tips.append("this laptop's built-in graphics may be slower than its processor: try "
+                    "Settings → Run speech recognition on → \"Processor\"")
+    elif on_cpu and sys.platform == "win32":
+        tips.append("if this PC has an AMD or Intel Arc graphics card, choose Settings → Run speech "
+                    "recognition on → \"Graphics card\"; with an NVIDIA card, install the NVIDIA edition")
+    tips.append("choose a smaller Whisper model in Settings (\"medium\", or \"small\" on slow laptops)")
+    tips.append("or switch to Full Cloud mode (ElevenLabs or OpenAI), which keeps up on any computer")
+    return tips
 
 
 def _drain(q: queue.Queue) -> None:
