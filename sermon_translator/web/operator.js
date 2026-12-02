@@ -1,5 +1,6 @@
 import { connectFeed, CaptionList, el } from "/static/common.js";
 import { ensureReady } from "/static/offline.js";
+import { lang, setLanguage } from "/static/i18n.js";
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -15,6 +16,15 @@ async function api(path, body) {
   });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
   return res.json();
+}
+
+// ---------- 한국어 / English ----------
+{
+  const b = $("langBtn");
+  b.textContent = lang === "ko" ? "English" : "한국어";
+  b.title = lang === "ko" ? "앱을 영어로 표시 (Show the app in English)" : "Show the app in Korean (앱을 한국어로 표시)";
+  b.lang = lang === "ko" ? "en" : "ko";
+  b.addEventListener("click", () => setLanguage(lang === "ko" ? "en" : "ko"));
 }
 
 // ---------- tabs ----------
@@ -120,7 +130,6 @@ $("startBtn").addEventListener("click", async () => {
     addWarning(`Full Cloud mode is set to use ${name} for speech recognition, but no ${name} key is saved (API keys tab).`);
     return;
   }
-  captions.clear();
   $("empty").hidden = true;
   await api("/api/start", {});
 });
@@ -310,6 +319,7 @@ $("presentBtn").addEventListener("click", async () => {
   renderPresenter(await api("/api/presenter", { open: !presenter.open }));
 });
 $("blankBtn").addEventListener("click", () => setDisplay({ blank: !display.blank }));
+$("clearBtn").addEventListener("click", () => api("/api/clear", {}));
 document.addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() === "b" && !document.querySelector("dialog[open]")
       && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
@@ -344,6 +354,7 @@ connectFeed((ev) => {
       break;
     case "warning": addWarning(ev.message); break;
     case "display": renderDisplay(ev); break;
+    case "clear": captions.clear(); latencies.length = 0; speeds.length = 0; break;
     case "problem": problems[ev.stage] = ev.message; renderProblems(); break;
     case "source":
     case "translation":

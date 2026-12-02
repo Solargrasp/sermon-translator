@@ -51,8 +51,8 @@ class OllamaTranslator:
             "keep_alive": "60m",
             "options": {"temperature": 0.2},
             "messages": [
-                {"role": "system", "content": system_prompt(target_lang, glossary)},
-                {"role": "user", "content": user_message(text, context, target_lang)},
+                {"role": "system", "content": system_prompt(target_lang)},
+                {"role": "user", "content": user_message(text, context, target_lang, glossary)},
             ],
         })
         r.raise_for_status()

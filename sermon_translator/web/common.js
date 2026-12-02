@@ -39,6 +39,7 @@ export class CaptionList {
       const root = el("div", "caption pending");
       const src = el("div", "src");
       const tr = el("div", "tr");
+      src.dataset.noI18n = tr.dataset.noI18n = "";  // the interface language never touches captions
       const meta = el("div", "meta");
       root.append(tr, src, meta);
       item = { root, src, tr, meta };

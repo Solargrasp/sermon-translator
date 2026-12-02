@@ -27,10 +27,14 @@ def test_hallucination_filter():
 
 
 def test_prompt_and_output_cleaning():
-    sp = system_prompt("en", glossary.parse("권사님 = Kwonsa (Deaconess)"))
-    assert "권사님 → Kwonsa (Deaconess)" in sp and "[skip]" in sp
-    um = user_message("새 문장", [("이전", "Previous")], "en")
-    assert "KO: 이전\nEN: Previous" in um and um.endswith("KO: 새 문장")
+    gloss = glossary.parse("권사님 = Kwonsa (Deaconess)\n집사님 = Deacon\n가나안 = Canaan")
+    sp = system_prompt("en")
+    assert "[skip]" in sp and "권사님" not in sp  # stable instructions only (cacheable)
+    um = user_message("권사 님들께 감사드립니다", [("가나안 땅으로", "to the land of Canaan")], "en", gloss)
+    # only the terms that occur (here or in the previous chunks), spacing ignored
+    assert "- 권사님 → Kwonsa (Deaconess)" in um and "- 가나안 → Canaan" in um and "집사님" not in um
+    assert "KO: 가나안 땅으로\nEN: to the land of Canaan" in um and um.endswith("KO: 권사 님들께 감사드립니다")
+    assert "Glossary terms" not in user_message("오늘 말씀", [], "en", gloss)
     assert clean_output('EN: "God loves you."', "en") == "God loves you."
     assert clean_output("[skip]", "en") == ""
 
@@ -46,3 +50,13 @@ def test_settings_roundtrip(tmp_path):
     p = tmp_path / "s.json"
     s.save(p)
     assert Settings.load(p).to_dict() == s.to_dict()
+
+
+def test_big_glossary_stays_small_per_request():
+    from sermon_translator.mt.prompt import relevant_terms, user_message
+    big = [glossary.Entry(f"용어{i}", f"term {i}") for i in range(5000)] + [glossary.Entry("가나안", "Canaan")]
+    um = user_message("가나안 땅", [], "en", big)
+    assert um.count("→") == 1 and len(um) < 300
+    # longest match first, and the cap holds even if a passage hits many terms
+    text = " ".join(f"용어{i}" for i in range(200))
+    assert len(relevant_terms(big, [text], "en")) == 60

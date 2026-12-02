@@ -66,11 +66,11 @@ function bump() {
 }
 
 connectFeed((ev) => {
+  if (ev.type === "clear") { captions.length = 0; render(); return; }
   if (ev.type === "display") { display = ev; render(); }
   else if (ev.type === "status") {
     const wasRunning = running;
     running = ev.state === "running" || ev.state === "loading";
-    if (running && !wasRunning) captions.length = 0;  // new service: start clean
     render();
   } else if (ev.type === "translation" && ev.lang === lang) {
     captions.push({ id: ev.id, text: ev.text, source: ev.source });

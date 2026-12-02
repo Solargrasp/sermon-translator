@@ -50,6 +50,7 @@ build();
 const nearBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - window.innerHeight * 0.6;
 
 connectFeed((ev) => {
+  if (ev.type === "clear") { events = []; list.clear(); $("empty").hidden = false; return; }
   if (ev.type !== "source" && ev.type !== "translation") return;
   events.push(ev); if (events.length > 400) events.shift();
   $("empty").hidden = true;

@@ -120,6 +120,10 @@ class Settings:
     max_chunk_seconds: float = 7.0   # hard cut
     min_chunk_seconds: float = 0.6   # ignore blips shorter than this
 
+    # Interface language for the operator screens: "auto" (follow the computer), "ko" or "en".
+    # The audience screens (projector, phones) always show the translation.
+    ui_language: str = "auto"
+
     # Server
     port: int = 8765
     lan_access: bool = True  # let phones on the same Wi-Fi open the viewer page
@@ -161,6 +165,8 @@ class Settings:
             self.local_asr_engine = "auto"
         if self.cloud_asr_provider not in ("openai", "elevenlabs"):
             self.cloud_asr_provider = "openai"
+        if self.ui_language not in ("auto", "ko", "en"):
+            self.ui_language = "auto"
         if self.claude_effort not in ("low", "medium", "high", "xhigh", "max"):
             self.claude_effort = "low"
 

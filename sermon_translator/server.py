@@ -75,6 +75,11 @@ class Broadcaster:
         self.history: collections.deque = collections.deque(maxlen=HISTORY_LEN)
         self._lock = threading.Lock()
 
+    def clear(self) -> None:
+        with self._lock:
+            self.history.clear()  # phones that connect later don't get the old lines either
+        self.publish({"type": "clear"})
+
     def publish(self, event: dict) -> None:
         if event["type"] in ("source", "translation"):
             with self._lock:
@@ -272,9 +277,16 @@ def create_app(controller: Controller) -> FastAPI:
     def page(name: str):
         return FileResponse(WEB_DIR / name, headers={"Cache-Control": "no-store"})
 
+    def operator_page(name: str):
+        """Operator pages carry the chosen interface language, so Korean shows from the first paint."""
+        html = (WEB_DIR / name).read_text(encoding="utf-8")
+        html = html.replace("<html lang=\"en\">",
+                            f'<html lang="en" data-ui-lang="{controller.settings.ui_language}">', 1)
+        return Response(html, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+
     @app.get("/")
     def operator():
-        return page("operator.html")
+        return operator_page("operator.html")
 
     @app.get("/view")
     def viewer():
@@ -290,7 +302,7 @@ def create_app(controller: Controller) -> FastAPI:
 
     @app.get("/usage")
     def usage_page():
-        return page("usage.html")
+        return operator_page("usage.html")
 
     @app.get("/api/usage")
     def get_usage():
@@ -408,6 +420,13 @@ def create_app(controller: Controller) -> FastAPI:
         s = controller.settings
         return {"voice_threshold_mode": s.voice_threshold_mode, "voice_threshold_db": s.voice_threshold_db}
 
+    @app.post("/api/ui-language")
+    def set_ui_language(data: dict):
+        """한국어 / English switch. Allowed during a service (it only changes the operator's screens)."""
+        controller.settings.update({"ui_language": data.get("ui_language", "auto")})
+        controller.settings.save()
+        return {"ui_language": controller.settings.ui_language}
+
     @app.get("/api/presenter")
     def get_presenter():
         return controller.presenter_state()
@@ -480,6 +499,12 @@ def create_app(controller: Controller) -> FastAPI:
         if controller.quit is None:
             return {"ok": False}
         controller.quit()
+        return {"ok": True}
+
+    @app.post("/api/clear")
+    def clear_text():
+        """Clear the captions everywhere: this window, the projector and phones (not the saved transcript)."""
+        controller.broadcaster.clear()
         return {"ok": True}
 
     @app.post("/api/stop")

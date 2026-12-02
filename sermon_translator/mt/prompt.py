@@ -1,15 +1,20 @@
 """Prompt shared by all translation backends."""
 from __future__ import annotations
 
+import re
+
 from ..config import LANGUAGE_NAMES
-from ..glossary import Entry, translator_rules
+from ..glossary import Entry
+
+MAX_TERMS_PER_REQUEST = 60  # far more than a few sentences ever contain
 
 SKIP_TOKEN = "[skip]"
 
 
-def system_prompt(target_lang: str, glossary: list[Entry]) -> str:
+def system_prompt(target_lang: str, glossary: list[Entry] | None = None) -> str:
+    """Instructions that are the same for every chunk (so they can be cached). The glossary is
+    not included here: only the terms that occur in each chunk are sent, with the chunk."""
     lang = LANGUAGE_NAMES.get(target_lang, target_lang)
-    rules = translator_rules(glossary, target_lang)
     return f"""You are a live interpreter for a Korean Christian church service. A pastor is \
 preaching in Korean; your translation is shown as live captions to {lang}-speaking members of \
 the congregation, a few seconds behind the speaker.
@@ -35,8 +40,7 @@ pastor's tone, emphasis, and direct address to the congregation.
 Bible translation, and write references in the conventional {lang} form (e.g. John 3:16).
 - Keep "Amen" and "Hallelujah" as they are.
 
-Glossary (always use these renderings):
-{rules}
+Glossary: when the message lists glossary terms, always use those renderings for them.
 
 Output rules:
 - Output only the {lang} caption text for the new chunk: no quotes, labels, notes or explanations.
@@ -44,9 +48,29 @@ Output rules:
 obvious speech-recognition noise, output exactly {SKIP_TOKEN}"""
 
 
-def user_message(new_text: str, context: list[tuple[str, str]], target_lang: str) -> str:
+def relevant_terms(glossary: list[Entry], texts: list[str], target_lang: str) -> list[Entry]:
+    """Glossary entries whose Korean term occurs in these texts (spacing ignored, since speech
+    recognition often adds or drops spaces). Longest terms first; at most MAX_TERMS_PER_REQUEST.
+    This keeps every request small however big the glossary gets."""
+    haystack = re.sub(r"\s+", "", " ".join(texts))
+    seen, hits = set(), []
+    for e in sorted(glossary, key=lambda e: len(e.ko), reverse=True):
+        key = re.sub(r"\s+", "", e.ko)
+        if key and key not in seen and e.target(target_lang) and key in haystack:
+            seen.add(key)
+            hits.append(e)
+    return hits[:MAX_TERMS_PER_REQUEST]
+
+
+def user_message(new_text: str, context: list[tuple[str, str]], target_lang: str,
+                 glossary: list[Entry] | None = None) -> str:
     code = target_lang.upper()
     parts = []
+    terms = relevant_terms(glossary or [], [new_text] + [src for src, _ in context], target_lang)
+    if terms:
+        parts.append("Glossary terms in this passage (always use these renderings):")
+        parts += [f"- {e.ko} → {e.target(target_lang)}" for e in terms]
+        parts.append("")
     if context:
         parts.append("Previous chunks (already shown as captions):")
         for src, tr in context:

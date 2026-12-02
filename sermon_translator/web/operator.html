@@ -20,6 +20,8 @@
     <div class="spacer"></div>
     <button id="presentBtn" title="Show captions on the projector (Windows + P → Extend)">Audience screen</button>
     <button id="blankBtn" title="Hide captions on the projector (keyboard: B)">Blank</button>
+    <button id="clearBtn" title="Clear the captions on this screen, the projector and phones">Clear text</button>
+    <button id="langBtn" data-no-i18n></button>
     <div class="pill" id="status">Idle</div>
     <button class="primary" id="startBtn">Start</button>
   </header>
@@ -91,7 +93,7 @@
 
         <h3>Phone viewer</h3>
         <img class="qr" src="/api/qr.svg" alt="QR code for phone viewer">
-        <div class="url" id="viewerUrl"></div>
+        <div class="url" id="viewerUrl" data-no-i18n></div>
         <div class="hint">Phones must be on the same Wi-Fi as this computer. Allow the app through the firewall if asked.</div>
 
         <h3>Projector / OBS overlay</h3>
@@ -329,6 +331,7 @@
     </div>
   </form>
 </dialog>
+<script type="module" src="/static/i18n.js"></script>
 <script type="module" src="/static/operator.js"></script>
 <script type="module" src="/static/glossary.js"></script>
 <script type="module" src="/static/portable.js"></script>

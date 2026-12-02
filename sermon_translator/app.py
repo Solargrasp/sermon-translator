@@ -141,19 +141,20 @@ def _open_dialog(window) -> str | None:
 def _already_live(port: int, no_window: bool) -> None:
     """Another copy is in the middle of a live service: tell the user instead of starting."""
     msg = ("Sermon Translator is already running a live translation in another window. "
-           "Use that window, or stop the translation there first.")
-    logging.warning(msg)
+           "Use that window, or stop the translation there first.<br><br>"
+           "설교 번역기가 다른 창에서 이미 실시간 번역 중입니다. 그 창을 사용하거나, 먼저 그 창에서 번역을 정지하세요.")
+    logging.warning(msg.replace("<br><br>", " "))
     if no_window:
-        print(msg)
+        print(msg.replace("<br><br>", "\n"))
         return
     try:
         import webview
 
-        webview.create_window(APP_DISPLAY_NAME, html=LOADING_HTML.replace(
-            "Starting… (the first start from a USB drive can take up to a minute)", msg), width=640, height=260)
+        webview.create_window(APP_DISPLAY_NAME, html=LOADING_HTML.replace(STARTING_TEXT, msg),
+                              width=640, height=260)
         webview.start()
     except Exception:
-        print(msg)
+        print(msg.replace("<br><br>", "\n"))
 
 
 def _wait_for_server(url: str, timeout: float = 15.0) -> None:
@@ -166,10 +167,12 @@ def _wait_for_server(url: str, timeout: float = 15.0) -> None:
             time.sleep(0.1)
 
 
-LOADING_HTML = """<!doctype html><html><body style="margin:0;height:100vh;display:grid;place-items:center;
+STARTING_TEXT = ("Starting… (the first start from a USB drive can take up to a minute)<br>"
+                 "시작하는 중… (USB 드라이브에서 처음 시작할 때는 1분 정도 걸릴 수 있습니다)")
+LOADING_HTML = """<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;height:100vh;display:grid;place-items:center;
 background:#0f1115;color:#9aa3b2;font-family:-apple-system,Segoe UI,sans-serif">
 <div style="text-align:center"><div style="font-size:20px;color:#eef1f6;margin-bottom:8px">Sermon Translator</div>
-Starting… (the first start from a USB drive can take up to a minute)</div></body></html>"""
+""" + STARTING_TEXT + """</div></body></html>"""
 
 
 def _port_free(host: str, port: int) -> bool:

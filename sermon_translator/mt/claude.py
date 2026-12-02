@@ -50,10 +50,10 @@ class ClaudeTranslator:
             # The system prompt is identical for every chunk, so cache it.
             system=[{
                 "type": "text",
-                "text": system_prompt(target_lang, glossary),
+                "text": system_prompt(target_lang),
                 "cache_control": {"type": "ephemeral"},
             }],
-            messages=[{"role": "user", "content": user_message(text, context, target_lang)}],
+            messages=[{"role": "user", "content": user_message(text, context, target_lang, glossary)}],
             **kwargs,
         )
         if self.on_usage is not None:

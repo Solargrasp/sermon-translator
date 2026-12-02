@@ -81,3 +81,29 @@ def test_devices_on_the_network_can_only_view_captions():
         assert controller.settings.mode == "hybrid" and controller.blank is False
         with phone.websocket_connect("/ws") as ws:  # live captions still stream to phones
             assert json.loads(ws.receive_text())["type"] == "status"
+
+
+def test_clear_text_everywhere():
+    client, controller = make_client()
+    with client:
+        client.post("/api/start", json={})
+        assert len(controller.broadcaster.history) == 2
+        with client.websocket_connect("/ws") as ws:
+            for _ in range(4):
+                ws.receive_text()  # status, display, then history
+            assert client.post("/api/clear", json={}).json() == {"ok": True}
+            assert json.loads(ws.receive_text()) == {"type": "clear"}
+        assert len(controller.broadcaster.history) == 0  # phones joining later see nothing old
+        phone = TestClient(create_app(controller), client=("192.168.1.5", 1))
+        assert phone.post("/api/clear", json={}).status_code == 403  # only the operator can clear
+
+
+def test_interface_language_switch():
+    client, controller = make_client()
+    with client:
+        assert 'data-ui-lang="auto"' in client.get("/").text
+        controller.pipeline.state = "running"  # switching is allowed during a service
+        assert client.post("/api/ui-language", json={"ui_language": "ko"}).json() == {"ui_language": "ko"}
+        assert 'data-ui-lang="ko"' in client.get("/").text and 'data-ui-lang="ko"' in client.get("/usage").text
+        assert client.post("/api/ui-language", json={"ui_language": "xx"}).json() == {"ui_language": "auto"}
+        assert client.get("/static/i18n.js").status_code == 200
