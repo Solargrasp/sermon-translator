@@ -12,11 +12,10 @@ Not sure which Windows file? Choose the first one. It works on every PC, and if 
 
 ## New in this version
 
-- **한국어 화면:** press **한국어** at the top to show every button, setting, message and pop-up in Korean (press **English** to switch back). It starts in Korean automatically on a computer set to Korean. Captions on the projector and phones are unchanged.
-- **Clear text:** a new **Clear text** button wipes the captions from this screen, the projector and phones (and phones that connect later won't see the old text). Pausing and starting again no longer clears anything by itself, so you choose when.
-- **Glossary can hold thousands of terms:** only the terms that actually appear in what's being said (and the sentences just before) are sent with each line, so a big glossary costs nothing extra and doesn't slow translation down. A ready-made list of 122 church terms (가나안, 권사님, 구역 예배…) is ready to import: [church-terms.csv](https://github.com/Solargrasp/sermon-translator/raw/main/glossaries/church-terms.csv) (Glossary → Open glossary editor → Import CSV).
+- **Big glossaries work better:** short names like 함 (Ham), 셋 (Seth) and 에서 (Esau) no longer get picked up inside everyday words such as 함께, 셋째 or 집에서. They only count as a whole word, or with a particle (함과, 롯의).
+- **Glossary follows the meaning:** when a word can be a name or an everyday word (셋 = Seth or "three", 아이 = Ai or "child", 단 = Dan or "only"), the translator follows the sentence and uses your glossary rendering only when the name is meant. Terms marked **Exact** are still always replaced.
 
-Earlier in 0.2.x: manual voice threshold, problem banners and test buttons, no stuck white window, speech recognition on AMD/Intel graphics cards, ElevenLabs for Full Cloud, fewer phantom captions, less lag, no downloads without asking, portable mode and a new icon.
+Earlier in 0.2.x: 한국어 interface, Clear text button, glossaries with thousands of terms, manual voice threshold, problem banners and test buttons, no stuck white window, speech recognition on AMD/Intel graphics cards, ElevenLabs for Full Cloud, fewer phantom captions, less lag, no downloads without asking, portable mode and a new icon.
 
 ## First-time setup
 

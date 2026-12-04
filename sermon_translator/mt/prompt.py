@@ -40,7 +40,10 @@ pastor's tone, emphasis, and direct address to the congregation.
 Bible translation, and write references in the conventional {lang} form (e.g. John 3:16).
 - Keep "Amen" and "Hallelujah" as they are.
 
-Glossary: when the message lists glossary terms, always use those renderings for them.
+Glossary: when the message lists glossary terms, use those renderings whenever the word has \
+that meaning in the sermon. Some short terms are also everyday words (e.g. 셋 can be Seth or the \
+number three, 아이 can be Ai or a child, 단 can be Dan or "only"): follow the obvious meaning of \
+the sentence, and use the glossary rendering only when the term is meant.
 
 Output rules:
 - Output only the {lang} caption text for the new chunk: no quotes, labels, notes or explanations.
@@ -85,7 +88,7 @@ def user_message(new_text: str, context: list[tuple[str, str]], target_lang: str
     parts = []
     terms = relevant_terms(glossary or [], [new_text] + [src for src, _ in context], target_lang)
     if terms:
-        parts.append("Glossary terms in this passage (always use these renderings):")
+        parts.append("Glossary terms in this passage (use these renderings when the word has this meaning):")
         parts += [f"- {e.ko} → {e.target(target_lang)}" for e in terms]
         parts.append("")
     if context:
