@@ -60,3 +60,12 @@ def test_big_glossary_stays_small_per_request():
     # longest match first, and the cap holds even if a passage hits many terms
     text = " ".join(f"용어{i}" for i in range(200))
     assert len(relevant_terms(big, [text], "en")) == 60
+
+
+def test_short_terms_only_match_whole_words():
+    from sermon_translator.mt.prompt import relevant_terms
+    g = [glossary.Entry(k, v) for k, v in (("함", "Ham"), ("셋", "Seth"), ("에서", "Esau"), ("무", "radish"), ("롯", "Lot"))]
+    everyday = ["우리가 함께 셋째 주일에 집에서 무엇보다 기도합니다"]
+    assert relevant_terms(g, everyday, "en") == []
+    names = [e.en for e in relevant_terms(g, ["셈과 함과 야벳, 그리고 롯의 아내"], "en")]
+    assert set(names) == {"Ham", "Lot"}  # name, or name + particle

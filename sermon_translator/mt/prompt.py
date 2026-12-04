@@ -52,14 +52,31 @@ def relevant_terms(glossary: list[Entry], texts: list[str], target_lang: str) ->
     """Glossary entries whose Korean term occurs in these texts (spacing ignored, since speech
     recognition often adds or drops spaces). Longest terms first; at most MAX_TERMS_PER_REQUEST.
     This keeps every request small however big the glossary gets."""
-    haystack = re.sub(r"\s+", "", " ".join(texts))
+    joined = " ".join(texts)
+    haystack = re.sub(r"\s+", "", joined)
+    words = set(re.findall(r"[가-힣A-Za-z0-9]+", joined))
     seen, hits = set(), []
     for e in sorted(glossary, key=lambda e: len(e.ko), reverse=True):
         key = re.sub(r"\s+", "", e.ko)
-        if key and key not in seen and e.target(target_lang) and key in haystack:
+        if not key or key in seen or not e.target(target_lang):
+            continue
+        # Short terms (함 Ham, 셋 Seth, 에서 Esau) hide inside everyday words (함께, 셋째, 집에서),
+        # so they only count as a whole word, optionally followed by a particle (아벨이, 롯의).
+        found = _as_word(key, words) if len(key) <= 2 else key in haystack
+        if found:
             seen.add(key)
             hits.append(e)
     return hits[:MAX_TERMS_PER_REQUEST]
+
+
+# Particles and copulas that may follow a name or noun ("께" alone is left out: 함께).
+_PARTICLES = set("이 가 은 는 을 를 의 에 와 과 도 만 아 야 여 로 랑".split()) | set(
+    "에게 께서 에서 으로 처럼 보다 까지 부터 이여 이라 라는 이라는 이다 입니다 이며 이고 이나 한테 "
+    "이랑 에게서 으로서 로서 이었 였고 이었고 의게 님 님이 님은 님을 님의 님께 님께서".split())
+
+
+def _as_word(key: str, words: set[str]) -> bool:
+    return any(w == key or (w.startswith(key) and w[len(key):] in _PARTICLES) for w in words)
 
 
 def user_message(new_text: str, context: list[tuple[str, str]], target_lang: str,
