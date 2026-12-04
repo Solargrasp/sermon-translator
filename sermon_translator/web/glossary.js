@@ -242,6 +242,8 @@ function closeDialog() {
 }
 $("glossCancel").addEventListener("click", closeDialog);
 dialog.addEventListener("cancel", (e) => { e.preventDefault(); closeDialog(); }); // Esc key
+$("glossClose").addEventListener("click", closeDialog);
+closeOnOutsideClick(dialog, closeDialog);
 dialog.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
 });
@@ -347,6 +349,7 @@ $("importReplace").addEventListener("click", () => {
 });
 
 $("importCancel").addEventListener("click", () => { importDialog.close(); pendingImport = null; });
+closeOnOutsideClick(importDialog, () => { importDialog.close(); pendingImport = null; });
 importDialog.addEventListener("cancel", () => { pendingImport = null; });
 
 // ---------- CSV export ----------
@@ -367,3 +370,18 @@ $("glossExport").addEventListener("click", async () => {
 });
 
 api("/api/glossary").then((d) => refreshSummary(d.entries));
+
+/** Clicking the dark area around a dialog closes it. Only when the press also started outside,
+ *  so selecting text in a box and letting go outside doesn't close it. */
+function closeOnOutsideClick(dlg, close) {
+  const outside = (e) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let pressedOutside = false;
+  dlg.addEventListener("pointerdown", (e) => { pressedOutside = e.target === dlg && outside(e); });
+  dlg.addEventListener("click", (e) => {
+    if (pressedOutside && e.target === dlg && outside(e)) close();
+    pressedOutside = false;
+  });
+}

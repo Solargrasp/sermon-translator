@@ -197,6 +197,8 @@ const KO = {
   "Always output exactly this text": "항상 이 텍스트 그대로 출력",
   "Delete": "삭제",
   "Delete this term": "이 용어 삭제",
+  "Close": "닫기",
+  "Close glossary": "용어집 닫기",
   "No terms match your search.": "검색과 일치하는 용어가 없습니다.",
   "Edit as text": "텍스트로 편집",
   "Edit as table": "표로 편집",
