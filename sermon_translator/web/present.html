@@ -31,10 +31,12 @@ const p = new URLSearchParams(location.search);
 const lang = p.get("lang") || "en";
 const preview = p.has("preview");
 const IDLE_FADE_MS = 20000;
-const SIZES = { S: "4.2vh", M: "5.4vh", L: "6.8vh", XL: "8.4vh" };
+const SIZES = { S: "4.2vh", M: "5.4vh", L: "6.8vh", XL: "8.4vh", XXL: "10.5vh" };
+// [line height inside a caption, gap between captions]
+const SPACING = { tight: ["1.15", ".2em"], normal: ["1.3", ".5em"], wide: ["1.5", ".9em"] };
 if (lang === "ja") document.getElementById("welcomeTitle").textContent = "ライブ日本語翻訳";
 
-let display = { blank: false, lines: 2, size: "M", show_korean: false, show_qr: true };
+let display = { blank: false, spacing: "normal", size: "M", show_korean: false, show_qr: true };
 let running = false;
 const captions = [];   // {id, text, source}
 let fadeTimer;
@@ -43,13 +45,17 @@ function render() {
   const body = document.body;
   body.classList.toggle("blank", display.blank);
   body.style.setProperty("--present-size", SIZES[display.size] || SIZES.M);
+  const [lineHeight, gap] = SPACING[display.spacing] || SPACING.normal;
+  body.style.setProperty("--present-line-height", lineHeight);
+  body.style.setProperty("--present-gap", gap);
   const showWelcome = !running && captions.length === 0;
   document.getElementById("welcome").hidden = !showWelcome;
   document.getElementById("cornerQr").hidden = !(display.show_qr && !showWelcome);
+  body.classList.toggle("with-qr", display.show_qr);  // keep captions below the corner QR code
   document.getElementById("welcomeUrl").textContent = display.viewer_url || "";
 
   const box = document.getElementById("lines");
-  const shown = captions.slice(-display.lines);
+  const shown = captions;  // as many as fit: the box is anchored at the bottom and clips the oldest
   box.replaceChildren(...shown.map((c, i) => {
     const line = el("div", "present-line" + (i === shown.length - 1 ? " newest" : ""));
     line.append(el("div", "present-tr", c.text));

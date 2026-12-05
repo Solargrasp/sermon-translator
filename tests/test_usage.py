@@ -78,8 +78,8 @@ def test_display_controls_work_while_live(tmp_path, monkeypatch):
         with client.websocket_connect("/ws") as ws:
             ws.receive_text()
             assert json.loads(ws.receive_text())["type"] == "display"
-            d = client.post("/api/display", json={"blank": True, "lines": 3, "size": "XL"}).json()
-            assert d["blank"] and d["lines"] == 3 and d["size"] == "XL"
+            d = client.post("/api/display", json={"blank": True, "spacing": "wide", "size": "XXL"}).json()
+            assert d["blank"] and d["spacing"] == "wide" and d["size"] == "XXL"
             pushed = json.loads(ws.receive_text())
             assert pushed["type"] == "display" and pushed["blank"] is True
         assert client.get("/present").status_code == 200

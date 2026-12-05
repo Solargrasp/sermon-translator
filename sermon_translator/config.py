@@ -130,7 +130,7 @@ class Settings:
     save_transcripts: bool = True
 
     # Audience screen (projector)
-    present_lines: int = 2           # caption lines shown at once
+    present_spacing: str = "normal"  # gap between lines: tight, normal, wide
     present_size: str = "M"          # S, M, L, XL
     present_show_korean: bool = False
     present_show_qr: bool = True     # small "follow on your phone" QR code in the corner
@@ -158,8 +158,9 @@ class Settings:
         if self.voice_threshold_mode not in ("auto", "manual"):
             self.voice_threshold_mode = "auto"
         self.voice_threshold_db = max(-70.0, min(-5.0, float(self.voice_threshold_db)))
-        self.present_lines = max(1, min(4, int(self.present_lines)))
-        if self.present_size not in ("S", "M", "L", "XL"):
+        if self.present_spacing not in ("tight", "normal", "wide"):
+            self.present_spacing = "normal"
+        if self.present_size not in ("S", "M", "L", "XL", "XXL"):
             self.present_size = "M"
         if self.local_asr_engine not in ("auto", "faster-whisper", "whisper.cpp"):
             self.local_asr_engine = "auto"

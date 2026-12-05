@@ -114,24 +114,37 @@ $("device").addEventListener("change", async (e) => {
   catch (err) { addWarning(err.message); refresh(); }
 });
 
+// Why Start didn't work, shown in the red banner above the captions (not in the side panel,
+// where it's easy to miss), with a button that goes straight to the fix.
+function startProblem(message, tab) {
+  problems.start = message;
+  problemTabs.start = tab || null;
+  renderProblems();
+}
+
 $("startBtn").addEventListener("click", async () => {
   if (pipelineState === "running" || pipelineState === "loading") return api("/api/stop", {});
+  startProblem(null);
+  const s0 = state.settings;
+  const keyName = { anthropic: "Anthropic (Claude)", elevenlabs: "ElevenLabs", openai: "OpenAI" };
+  const modeName = { local: "Full Local", hybrid: "Hybrid", cloud: "Full Cloud" }[s0.mode];
+  // Keys first: no point downloading anything if the mode can't run anyway.
+  const missing = [];
+  if (s0.mode !== "local" && !state.keys.anthropic) missing.push("anthropic");
+  if (s0.mode === "cloud" && !state.keys[s0.cloud_asr_provider]) missing.push(s0.cloud_asr_provider);
+  if (missing.length) {
+    const names = missing.map((k) => keyName[k]).join(" and ");
+    startProblem(`${modeName} mode needs an API key for ${names}, and none is saved. `
+      + `Add it in the API keys tab, or switch to Full Local mode (no keys needed).`, "keys");
+    return;
+  }
   // Ask before anything is downloaded (Ollama, translation model, speech model).
   const ready = await ensureReady(() => state.settings);
   if (ready === "cancel") return;
   if (ready === "settings-changed") await refresh();
-  const s = state.settings;
-  if (s.mode !== "local" && !state.keys.anthropic) {
-    addWarning("Add an Anthropic API key (API keys tab), or switch to Full Local mode.");
-    return;
-  }
-  if (s.mode === "cloud" && !state.keys[s.cloud_asr_provider]) {
-    const name = s.cloud_asr_provider === "elevenlabs" ? "ElevenLabs" : "OpenAI";
-    addWarning(`Full Cloud mode is set to use ${name} for speech recognition, but no ${name} key is saved (API keys tab).`);
-    return;
-  }
   $("empty").hidden = true;
-  await api("/api/start", {});
+  try { await api("/api/start", {}); }
+  catch (e) { startProblem(e.message); }
 });
 
 $("saveSettings").addEventListener("click", async () => {
@@ -260,13 +273,21 @@ $("voiceDb").addEventListener("change", async (e) => {
 
 // ---------- lasting problems (shown above the captions until they're fixed) ----------
 const problems = {};
+const problemTabs = {};  // stage -> settings tab that fixes it
 function renderProblems() {
   const box = $("problems");
   box.replaceChildren(...Object.entries(problems).filter(([, m]) => m).map(([stage, m]) => {
     const d = el("div", "problem");
     const title = { speech: "Nothing is being recognised. ", translation: "Nothing is being translated. ",
-                    listening: "No speech detected. " }[stage] || "";
-    d.append(el("b", "", title), m);
+                    listening: "No speech detected. ", start: "Couldn't start. ",
+                    speed: "Falling behind. " }[stage] || "";
+    d.append(el("b", "", title), el("span", "", m));
+    const tab = problemTabs[stage] || (stage === "speed" ? "settings" : /API key/.test(m) ? "keys" : null);
+    if (tab) {
+      const b = el("button", "problem-fix", tab === "keys" ? "Open API keys" : "Open settings");
+      b.addEventListener("click", () => document.querySelector(`.tabs button[data-tab="${tab}"]`).click());
+      d.append(b);
+    }
     return d;
   }));
 }
@@ -284,7 +305,7 @@ let browserAudience = null;  // fallback window when running in a browser instea
 function renderDisplay(d) {
   if (!d) return;
   display = d;
-  document.querySelectorAll("#linesSeg button").forEach((b) => b.classList.toggle("active", Number(b.dataset.v) === d.lines));
+  document.querySelectorAll("#spacingSeg button").forEach((b) => b.classList.toggle("active", b.dataset.v === d.spacing));
   document.querySelectorAll("#sizeSeg button").forEach((b) => b.classList.toggle("active", b.dataset.v === d.size));
   $("showKorean").checked = d.show_korean;
   $("showQr").checked = d.show_qr;
@@ -326,7 +347,7 @@ document.addEventListener("keydown", (e) => {
     setDisplay({ blank: !display.blank });
   }
 });
-$("linesSeg").addEventListener("click", (e) => e.target.dataset.v && setDisplay({ lines: Number(e.target.dataset.v) }));
+$("spacingSeg").addEventListener("click", (e) => e.target.dataset.v && setDisplay({ spacing: e.target.dataset.v }));
 $("sizeSeg").addEventListener("click", (e) => e.target.dataset.v && setDisplay({ size: e.target.dataset.v }));
 $("showKorean").addEventListener("change", (e) => setDisplay({ show_korean: e.target.checked }));
 $("showQr").addEventListener("change", (e) => setDisplay({ show_qr: e.target.checked }));
@@ -346,7 +367,11 @@ setInterval(async () => {
 // ---------- live feed ----------
 connectFeed((ev) => {
   switch (ev.type) {
-    case "status": renderStatus(ev); if (ev.state === "error") addWarning(ev.message); break;
+    case "status":
+      renderStatus(ev);
+      if (ev.state === "error") startProblem(ev.message);
+      else if (ev.state === "running") startProblem(null);
+      break;
     case "level":
       $("level").style.width = dbPct(toDb(ev.rms)) + "%";
       $("level").classList.toggle("over", ev.threshold != null && ev.rms >= ev.threshold);

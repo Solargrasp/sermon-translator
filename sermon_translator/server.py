@@ -208,14 +208,14 @@ class Controller:
 
     def display(self) -> dict:
         s = self.settings
-        return {"type": "display", "blank": self.blank, "lines": s.present_lines, "size": s.present_size,
+        return {"type": "display", "blank": self.blank, "spacing": s.present_spacing, "size": s.present_size,
                 "show_korean": s.present_show_korean, "show_qr": s.present_show_qr,
                 "viewer_url": self.viewer_url()}
 
     def set_display(self, data: dict) -> dict:
         if "blank" in data:
             self.blank = bool(data["blank"])
-        mapping = {"lines": "present_lines", "size": "present_size",
+        mapping = {"spacing": "present_spacing", "size": "present_size",
                    "show_korean": "present_show_korean", "show_qr": "present_show_qr"}
         changes = {mapping[k]: v for k, v in data.items() if k in mapping}
         if changes:

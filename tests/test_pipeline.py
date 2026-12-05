@@ -223,8 +223,12 @@ def test_speed_warning_when_computer_cannot_keep_up():
     for rtf in (1.4, 1.6, 1.5):
         p2._check_speed(rtf)
     assert len(events) == 1 and "too slow" in events[0]["message"] and "1.5 s for every 1 s" in events[0]["message"]
+    assert events[0]["type"] == "problem" and events[0]["stage"] == "speed"  # banner above captions
     p2._check_speed(1.5)
     assert len(events) == 1  # at most once a minute
+    for rtf in (0.3,) * 20:
+        p2._check_speed(rtf)
+    assert events[-1] == {"type": "problem", "stage": "speed", "message": None}  # keeping up again
 
 
 def test_speed_tips_match_the_hardware():

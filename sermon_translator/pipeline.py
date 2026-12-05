@@ -28,7 +28,9 @@ from .segmenter import SAMPLE_RATE, Segment, Segmenter
 log = logging.getLogger(__name__)
 
 Emit = Callable[[dict], None]
-MAX_MERGED_SECONDS = 15.0  # when behind, combine waiting chunks up to this length
+# When behind, combine waiting chunks up to this length (one recognition run instead of several).
+# Kept short: a 15 s merge turned into one 40-word caption after a long pause.
+MAX_MERGED_SECONDS = 8.0
 _STOP = object()
 
 
@@ -279,18 +281,21 @@ class Pipeline:
         self.emit({"type": "problem", "stage": stage, "message": message})
 
     def _check_speed(self, rtf: float) -> None:
-        """Warn (at most once a minute) when this computer can't recognise speech in real time."""
+        """Show a banner (updated at most once a minute) when this computer can't recognise speech
+        in real time, and remove it once it keeps up again."""
         self._speeds.append(rtf)
         avg = sum(self._speeds) / len(self._speeds)
+        if len(self._speeds) >= 3 and avg < 0.8:
+            self._problem("speed", None)
         if len(self._speeds) < 3 or avg < 0.9 or time.monotonic() - self._last_speed_warning < 60:
             return
         self._last_speed_warning = time.monotonic()
         name = getattr(self._asr, "name", "speech recognition")
         tips = speed_tips(name, getattr(self._asr, "device", ""))
-        self.emit({"type": "warning", "message":
-                   f"This computer is too slow for live speech recognition ({name}): it takes "
-                   f"{avg:.1f} s for every 1 s of speech, so captions fall further behind. "
-                   f"To fix: {'; '.join(tips)}."})
+        self._problem("speed",
+                      f"This computer is too slow for live speech recognition ({name}): it takes "
+                      f"{avg:.1f} s for every 1 s of speech, so captions fall further behind. "
+                      f"To fix: {'; '.join(tips)}.")
 
     def _asr_loop(self) -> None:
         prompt = glossary_mod.whisper_prompt(self._glossary)
