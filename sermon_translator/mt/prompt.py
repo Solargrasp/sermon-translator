@@ -46,7 +46,11 @@ number three, 아이 can be Ai or a child, 단 can be Dan or "only"): follow the
 the sentence, and use the glossary rendering only when the term is meant.
 
 Output rules:
-- Output only the {lang} caption text for the new chunk: no quotes, labels, notes or explanations.
+- Output only the {lang} caption text for the new chunk: no quotes, labels, notes or explanations. \
+The caption is projected for the congregation, so it must never contain comments about the \
+translation or the speech recognition.
+- If there is something the operator should know (e.g. a word that was probably misheard), put it \
+on a separate last line that starts with "NOTE:". Only the operator sees that line.
 - If the new chunk contains only filler sounds, a fragment with no translatable meaning, or \
 obvious speech-recognition noise, output exactly {SKIP_TOKEN}"""
 
@@ -100,8 +104,42 @@ def user_message(new_text: str, context: list[tuple[str, str]], target_lang: str
     return "\n".join(parts)
 
 
+_NOTE_LINE = re.compile(r"^\s*(?:\*\*)?(?:NOTE|Note|Translator'?s note|TN|Operator note|참고|메모)\s*(?:\*\*)?\s*[:：]\s*(?:\*\*)?\s*(.*)$")
+# Bracketed asides about the translation itself, e.g. "(likely misheard as 은혜)".
+_NOTE_ASIDE = re.compile(
+    r"\s*[(\[]\s*(?:note|translator'?s? note|tn|likely|possibly|probably|presumably|assuming|"
+    r"this (?:may|might|could)|speech recognition|misheard|mis-heard|transcri|unclear|inaudible|"
+    r"the original|literally|lit\.|original:|korean:|ko:)[^)\]]*[)\]]", re.IGNORECASE)
+
+
+def split_notes(text: str) -> tuple[str, str]:
+    """Separate the caption from comments meant for the operator. Returns (caption, note).
+    Notes are NOTE: lines, anything after a blank line, and bracketed asides about the
+    translation; they must never reach the projector or phones."""
+    notes, caption_lines = [], []
+    blocks = re.split(r"\n\s*\n", text.strip(), maxsplit=1)
+    for line in blocks[0].splitlines():
+        m = _NOTE_LINE.match(line)
+        (notes.append(m.group(1).strip()) if m else caption_lines.append(line.strip()))
+    if len(blocks) > 1:
+        notes += [(_NOTE_LINE.match(l).group(1) if _NOTE_LINE.match(l) else l).strip()
+                  for l in blocks[1].splitlines() if l.strip()]
+    caption = " ".join(l for l in caption_lines if l)
+    for m in _NOTE_ASIDE.finditer(caption):
+        notes.append(m.group(0).strip().strip("()[]").strip())
+    caption = re.sub(r"\s{2,}", " ", _NOTE_ASIDE.sub("", caption)).strip()
+    return caption, " ".join(n for n in notes if n)
+
+
 def clean_output(text: str, target_lang: str) -> str:
-    """Strip labels/quotes a model sometimes adds; map the skip token to ''."""
+    """Strip labels/quotes a model sometimes adds; map the skip token to ''. Operator notes are
+    kept on a trailing "NOTE:" line for the pipeline to separate (see split_notes)."""
+    caption, note = split_notes(text)
+    t = _clean_caption(caption, target_lang)
+    return f"{t}\nNOTE: {note}" if note and t else t  # a skipped chunk needs no explanation
+
+
+def _clean_caption(text: str, target_lang: str) -> str:
     t = text.strip()
     prefix = f"{target_lang.upper()}:"
     if t.upper().startswith(prefix):

@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -20,6 +21,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 
+from .. import procs
 from ..filters import AsrResult
 from .base import StatusCallback, merge_segments
 from .cloud_openai import to_wav_bytes
@@ -105,10 +107,9 @@ class WhisperCppAsr:
         threads = str(max(2, min(8, (os.cpu_count() or 4) - 2)))
         cmd = [str(folder / _EXE), "-m", model_path, "--host", "127.0.0.1", "--port", str(PORT),
                "-l", self.language, "-t", threads]
-        flags = 0x08000000 if sys.platform == "win32" else 0  # no console window
         with open(log_path, "wb") as log_file:
-            self._proc = subprocess.Popen(cmd, cwd=str(folder), stdout=log_file, stderr=subprocess.STDOUT,
-                                          creationflags=flags)
+            # Tied to the app (ends with it even after a crash), cwd off the USB drive.
+            self._proc = procs.spawn(cmd, cwd=tempfile.gettempdir(), stdout=log_file, stderr=subprocess.STDOUT)
         atexit.register(self.close)
 
         deadline = time.monotonic() + 180  # loading from a slow USB drive can take a while
@@ -148,9 +149,4 @@ class WhisperCppAsr:
 
     def close(self) -> None:
         proc, self._proc = self._proc, None
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+        procs.stop(proc)

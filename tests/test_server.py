@@ -107,3 +107,32 @@ def test_interface_language_switch():
         assert 'data-ui-lang="ko"' in client.get("/").text and 'data-ui-lang="ko"' in client.get("/usage").text
         assert client.post("/api/ui-language", json={"ui_language": "xx"}).json() == {"ui_language": "auto"}
         assert client.get("/static/i18n.js").status_code == 200
+
+
+def test_remove_one_line_everywhere():
+    client, controller = make_client()
+    forgotten = []
+    controller.pipeline.forget = forgotten.append
+    with client:
+        client.post("/api/start", json={})
+        with client.websocket_connect("/ws") as ws:
+            for _ in range(4):
+                ws.receive_text()
+            assert client.post("/api/remove-line", json={"id": 1}).json() == {"ok": True}
+            assert json.loads(ws.receive_text()) == {"type": "remove", "id": 1}
+        assert not [e for e in controller.broadcaster.history if e.get("id") == 1]
+        assert forgotten == [{"아멘"}]  # no longer used as context for the next lines
+        assert client.post("/api/remove-line", json={}).status_code == 400
+        phone = TestClient(create_app(controller), client=("192.168.1.5", 1))
+        assert phone.post("/api/remove-line", json={"id": 1}).status_code == 403
+
+
+def test_caption_timing_changes_during_a_service():
+    client, controller = make_client()
+    applied = []
+    controller.pipeline.apply_timing = lambda: applied.append(True)
+    with client:
+        controller.pipeline.state = "running"
+        r = client.post("/api/timing", json={"soft_max_seconds": 6, "max_chunk_seconds": 5, "min_caption_words": 3}).json()
+        assert r["soft_max_seconds"] == 6 and r["max_chunk_seconds"] == 7  # max kept above the target
+        assert r["min_caption_words"] == 3 and applied

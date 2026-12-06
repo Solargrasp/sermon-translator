@@ -69,3 +69,13 @@ def test_short_terms_only_match_whole_words():
     assert relevant_terms(g, everyday, "en") == []
     names = [e.en for e in relevant_terms(g, ["셈과 함과 야벳, 그리고 롯의 아내"], "en")]
     assert set(names) == {"Ham", "Lot"}  # name, or name + particle
+
+
+def test_translator_notes_stay_off_the_audience_screen():
+    from sermon_translator.mt.prompt import split_notes
+    assert split_notes(clean_output("God loves you.\nNOTE: 은혜 was probably misheard.", "en")) == \
+        ("God loves you.", "은혜 was probably misheard.")
+    assert split_notes(clean_output("Let us pray (likely misheard: 기도).", "en"))[0] == "Let us pray."
+    assert split_notes(clean_output("We give thanks.\n\n**Note:** maybe 감사.", "en")) == ("We give thanks.", "maybe 감사.")
+    assert split_notes(clean_output("Read John 3:16 (NIV).", "en")) == ("Read John 3:16 (NIV).", "")
+    assert clean_output("[skip]\n\nOnly filler sounds.", "en") == ""

@@ -119,6 +119,9 @@ class Settings:
     soft_max_seconds: float = 4.0    # after this, cut at the next short pause
     max_chunk_seconds: float = 7.0   # hard cut
     min_chunk_seconds: float = 0.6   # ignore blips shorter than this
+    # A recognised piece shorter than this many (Korean) words that doesn't end a sentence waits
+    # to be joined with the next piece, instead of becoming a lone 1-3 word caption. 1 = off.
+    min_caption_words: int = 4
 
     # Interface language for the operator screens: "auto" (follow the computer), "ko" or "en".
     # The audience screens (projector, phones) always show the translation.
@@ -166,6 +169,10 @@ class Settings:
             self.local_asr_engine = "auto"
         if self.cloud_asr_provider not in ("openai", "elevenlabs"):
             self.cloud_asr_provider = "openai"
+        self.silence_ms = max(150, min(1500, int(self.silence_ms)))
+        self.soft_max_seconds = max(2.0, min(12.0, float(self.soft_max_seconds)))
+        self.max_chunk_seconds = max(self.soft_max_seconds + 1.0, min(15.0, float(self.max_chunk_seconds)))
+        self.min_caption_words = max(1, min(8, int(self.min_caption_words)))
         if self.ui_language not in ("auto", "ko", "en"):
             self.ui_language = "auto"
         if self.claude_effort not in ("low", "medium", "high", "xhigh", "max"):

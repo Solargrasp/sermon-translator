@@ -7,6 +7,7 @@ import multiprocessing
 import os
 from pathlib import Path
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -250,6 +251,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--self-test", action="store_true", help="check all components load, then exit")
     args = parser.parse_args(argv)
+    if args.simulate:
+        args.simulate = os.path.abspath(args.simulate)
+    if getattr(sys, "frozen", False):
+        # Don't keep a folder on the USB drive "in use": Windows opens the app with its own folder
+        # as the working folder, which (with the browser view and helpers) can block ejecting it.
+        try:
+            os.chdir(tempfile.gettempdir())
+        except OSError:
+            pass
 
     _setup_logging(args.verbose)
     if args.self_test:

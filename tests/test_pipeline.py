@@ -120,6 +120,8 @@ def run_pipeline(settings, translators, asr=None, speed=10.0):
         if e["type"] == "status" and e["state"] in ("idle", "error"):
             done.set()
 
+    if not getattr(settings, "_keep_fragment_setting", False):
+        settings.min_caption_words = 1  # these tests' fake sentences ("문장 1") are short
     p = pl.Pipeline(settings, emit, asr_factory=lambda s: asr or FakeAsr(),
                     mt_factory=lambda kind, s: translators[kind])
     audio = np.concatenate([silence(0.3), tone(1.0), silence(0.6), tone(1.0), silence(0.6), tone(1.0), silence(0.6)])
@@ -322,3 +324,46 @@ def test_voice_threshold_changes_apply_during_a_service():
         client.post("/api/voice", json={"voice_threshold_mode": "auto"})
         assert controller.pipeline._segmenter.manual_threshold is None
         assert client.post("/api/voice", json={"voice_threshold_db": -200}).json()["voice_threshold_db"] == -70
+
+
+def test_helpers_end_with_everything_they_started():
+    import subprocess, sys, time
+    from sermon_translator import procs
+    if sys.platform == "win32":
+        return
+    code = "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)']); time.sleep(60)"
+    p = procs.spawn([sys.executable, "-c", code])
+    time.sleep(0.8)
+    procs.stop(p)
+    time.sleep(0.5)
+    alive = subprocess.run(["ps", "-o", "stat=", "-g", str(p.pid)], capture_output=True, text=True).stdout.split()
+    assert all(s.startswith("Z") for s in alive)  # the child (like Ollama's runner) is gone too
+
+
+class ScriptedAsr(FakeAsr):
+    def __init__(self, texts):
+        super().__init__()
+        self.texts = texts
+
+    def transcribe(self, audio, prompt):
+        self.n += 1
+        return AsrResult(text=self.texts[self.n - 1] if self.n <= len(self.texts) else "")
+
+
+def test_short_fragments_wait_for_the_next_piece():
+    s = Settings()
+    s._keep_fragment_setting = True
+    asr = ScriptedAsr(["그래서 우리가", "하나님의 사랑을 기억해야 합니다.", "아멘."])
+    events = run_pipeline(s, {"claude": FakeTranslator("claude"), "ollama": FakeTranslator("ollama")}, asr=asr)
+    sources = [e["text"] for e in events if e["type"] == "source"]
+    # the fragment joins the sentence after it; the lone "아멘." at the end still shows (nothing follows)
+    assert sources == ["그래서 우리가 하나님의 사랑을 기억해야 합니다.", "아멘."]
+
+
+def test_fragment_rule():
+    from sermon_translator.pipeline import is_fragment
+    assert is_fragment("그래서 우리가", 4) and is_fragment("오늘 말씀은", 4)
+    assert not is_fragment("하나님은 우리를 사랑하십니다.", 4)  # a whole sentence, even if short
+    assert not is_fragment("정말 그렇습니까?", 4) and not is_fragment("서로 사랑하라.", 4)
+    assert not is_fragment("형제 자매 여러분 오늘 함께", 4)  # long enough
+    assert not is_fragment("그래서 우리가", 1)  # turned off

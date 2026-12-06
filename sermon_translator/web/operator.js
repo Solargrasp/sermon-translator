@@ -8,7 +8,10 @@ let pipelineState = "idle";
 const latencies = [];
 const speeds = [];
 
-const captions = new CaptionList($("captions"), { lang: "en", showSource: true });
+const captions = new CaptionList($("captions"), {
+  lang: "en", showSource: true, showNotes: true,
+  onRemove: (id) => api("/api/remove-line", { id }).catch((e) => addWarning(e.message)),
+});
 
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} : {
@@ -51,8 +54,9 @@ async function refresh() {
 
   const cm = $("claude_model");
   cm.replaceChildren(...state.claude_models.map((m) => { const o = el("option", "", m); o.value = m; return o; }));
-  for (const id of ["local_asr_model", "local_asr_engine", "claude_model", "claude_effort", "ollama_model", "ollama_url",
-                    "silence_ms", "soft_max_seconds", "max_chunk_seconds"]) $(id).value = s[id];
+  for (const id of ["local_asr_model", "local_asr_engine", "claude_model", "claude_effort", "ollama_model", "ollama_url"])
+    $(id).value = s[id];
+  renderTiming(s);
   for (const id of ["fallback_to_local", "lan_access", "save_transcripts"]) $(id).checked = s[id];
   document.querySelector('[data-lang="ja"]').checked = s.target_langs.includes("ja");
 
@@ -148,7 +152,6 @@ $("startBtn").addEventListener("click", async () => {
 });
 
 $("saveSettings").addEventListener("click", async () => {
-  const num = (id) => Number($(id).value);
   const body = {
     target_langs: ["en", ...(document.querySelector('[data-lang="ja"]').checked ? ["ja"] : [])],
     local_asr_model: $("local_asr_model").value,
@@ -160,9 +163,6 @@ $("saveSettings").addEventListener("click", async () => {
     fallback_to_local: $("fallback_to_local").checked,
     lan_access: $("lan_access").checked,
     save_transcripts: $("save_transcripts").checked,
-    silence_ms: num("silence_ms"),
-    soft_max_seconds: num("soft_max_seconds"),
-    max_chunk_seconds: num("max_chunk_seconds"),
   };
   try { await api("/api/settings", body); $("saveMsg").textContent = "Saved ✓"; await refresh(); }
   catch (e) { $("saveMsg").textContent = e.message; }
@@ -270,6 +270,32 @@ $("voiceDb").addEventListener("change", async (e) => {
   await setVoice({ voice_threshold_db: Number(e.target.value) });
   dragging = false;
 });
+
+// ---------- caption length (live) ----------
+const TIMING_DEFAULTS = { soft_max_seconds: 4, max_chunk_seconds: 7, silence_ms: 450, min_caption_words: 4 };
+function timingLabel(input) {
+  const v = Number(input.value), unit = input.dataset.unit;
+  if (input.id === "min_caption_words") return v <= 1 ? "— (off)" : `${v} words`;
+  return unit === "ms" ? `${v} ms` : `${v} s`;
+}
+function renderTiming(s) {
+  document.querySelectorAll("[data-timing]").forEach((i) => {
+    if (s[i.id] !== undefined) i.value = s[i.id];
+    $(i.id + "Val").textContent = timingLabel(i);
+  });
+}
+async function setTiming(change) {
+  try {
+    const r = await api("/api/timing", change);
+    Object.assign(state.settings, r);
+    renderTiming(state.settings);
+  } catch (e) { addWarning(e.message); }
+}
+document.querySelectorAll("[data-timing]").forEach((i) => {
+  i.addEventListener("input", () => ($(i.id + "Val").textContent = timingLabel(i)));
+  i.addEventListener("change", () => setTiming({ [i.id]: Number(i.value) }));
+});
+$("timingReset").addEventListener("click", () => setTiming(TIMING_DEFAULTS));
 
 // ---------- lasting problems (shown above the captions until they're fixed) ----------
 const problems = {};
@@ -380,6 +406,7 @@ connectFeed((ev) => {
     case "warning": addWarning(ev.message); break;
     case "display": renderDisplay(ev); break;
     case "clear": captions.clear(); latencies.length = 0; speeds.length = 0; break;
+    case "remove": captions.remove(ev.id); break;
     case "problem": problems[ev.stage] = ev.message; renderProblems(); break;
     case "source":
     case "translation":

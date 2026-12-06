@@ -84,6 +84,28 @@
         <div class="hint" id="voiceHint"></div>
         <div class="hint">For best accuracy, connect the church soundboard's output instead of using the laptop microphone.</div>
 
+        <h3>Caption length</h3>
+        <div class="hint">Changes apply right away, even during a service.</div>
+        <div class="slider-row">
+          <label for="soft_max_seconds">Aim for about <b id="soft_max_secondsVal"></b> of speech per caption</label>
+          <input type="range" id="soft_max_seconds" min="2" max="10" step="0.5" data-timing data-unit="s">
+        </div>
+        <div class="slider-row">
+          <label for="max_chunk_seconds">Never longer than <b id="max_chunk_secondsVal"></b></label>
+          <input type="range" id="max_chunk_seconds" min="4" max="15" step="0.5" data-timing data-unit="s">
+        </div>
+        <div class="slider-row">
+          <label for="silence_ms">A pause of <b id="silence_msVal"></b> ends a caption</label>
+          <input type="range" id="silence_ms" min="200" max="1200" step="50" data-timing data-unit="ms">
+        </div>
+        <div class="slider-row">
+          <label for="min_caption_words">Join pieces shorter than <b id="min_caption_wordsVal"></b> with the next</label>
+          <input type="range" id="min_caption_words" min="1" max="8" step="1" data-timing data-unit="words">
+        </div>
+        <div class="hint">Shorter = captions appear sooner, but with less context. Longer = fuller sentences, a few seconds later.
+          Short pieces that don't finish a sentence (e.g. “그래서 우리가”) wait up to 2.5 s to be joined with what comes next.</div>
+        <button class="linkish" id="timingReset" type="button">Back to recommended (4 s · 7 s · 450 ms · 4 words)</button>
+
         <h3>Performance</h3>
         <div class="stat"><span>Behind speaker (avg of last 10)</span><span id="avgLatency">–</span></div>
         <div class="stat"><span>Recognition speed</span><span id="asrSpeed" title="Seconds of processing per second of speech. Under 1.0× keeps up; over 1.0× falls behind.">–</span></div>
@@ -152,15 +174,6 @@
           <button id="testOllama">Test Ollama</button>
         </div>
         <div class="result" id="testResult" hidden></div>
-
-        <h3>Timing (advanced)</h3>
-        <label for="silence_ms">Pause that ends a chunk (ms)</label>
-        <input type="number" id="silence_ms" min="150" max="1500" step="50">
-        <label for="soft_max_seconds">Cut at shorter pauses after (seconds)</label>
-        <input type="number" id="soft_max_seconds" min="2" max="10" step="0.5">
-        <label for="max_chunk_seconds">Maximum chunk length (seconds)</label>
-        <input type="number" id="max_chunk_seconds" min="3" max="15" step="0.5">
-        <div class="hint">Shorter chunks = captions sooner but less context per chunk. Defaults target 3–5 s.</div>
 
         <h3>Other</h3>
         <label><input type="checkbox" id="lan_access"> Allow phones on the network to view (restart required)</label>

@@ -42,7 +42,12 @@ aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y
 .tab[hidden] { display: none; }
 h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 6px; }
 
-.caption { padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
+.caption { position: relative; padding: 10px 40px 12px 0; border-bottom: 1px solid var(--line); }
+.caption .note { font-size: 13px; color: var(--warn); margin-top: 5px; }
+.caption-remove { position: absolute; top: 10px; right: 0; padding: 3px 8px; font-size: 13px; color: var(--muted);
+  background: transparent; border-color: transparent; opacity: .35; }
+.caption:hover .caption-remove, .caption-remove:focus-visible { opacity: 1; }
+.caption-remove:hover, .caption-remove:focus-visible { color: var(--bad); border-color: var(--bad); }
 .caption .tr { font-size: 22px; line-height: 1.4; }
 .caption .src { font-size: 15px; color: var(--muted); margin-top: 3px; }
 .caption .meta { font-size: 11px; color: #6b7383; margin-top: 4px; }
@@ -225,3 +230,6 @@ header h1 .logo { vertical-align: -5px; margin-right: 9px; border-radius: 6px; }
 input[type=range] { width: 100%; accent-color: var(--warn); }
 .gloss-close { font-size: 18px; margin-left: 4px; }
 .gloss-close:hover, .gloss-close:focus-visible { color: var(--text, #eef1f6); border-color: var(--line); }
+.slider-row { margin-top: 8px; }
+.slider-row label { font-size: 13px; }
+.slider-row input[type=range] { width: 100%; }

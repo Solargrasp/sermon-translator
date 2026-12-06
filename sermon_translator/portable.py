@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
 import time
 import zipfile
@@ -31,7 +32,7 @@ from typing import Callable
 
 import httpx
 
-from . import config
+from . import config, procs
 from .config import PORTABLE_DATA_FOLDER, PORTABLE_MARKER, app_folder
 
 log = logging.getLogger(__name__)
@@ -213,10 +214,10 @@ class PortableOllama:
                        # AMD support doesn't cover the card (e.g. Radeon RX 6700). Ignored if unsupported.
                        OLLAMA_VULKAN="1")
             self.models_dir.mkdir(parents=True, exist_ok=True)
-            flags = 0x08000000 if os_key() == "windows" else 0  # CREATE_NO_WINDOW: no console pops up
-            log_file = open(self.root / "ollama.log", "ab")  # noqa: SIM115 - kept open for the process
-            self._proc = subprocess.Popen([str(exe), "serve"], env=env, cwd=str(exe.parent),
-                                          stdout=log_file, stderr=subprocess.STDOUT, creationflags=flags)
+            with open(self.root / "ollama.log", "ab") as log_file:
+                # cwd off the drive, and tied to the app: Ollama and its model runner end with it.
+                self._proc = procs.spawn([str(exe), "serve"], env=env, cwd=tempfile.gettempdir(),
+                                         stdout=log_file, stderr=subprocess.STDOUT)
             atexit.register(self.stop)
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
@@ -229,12 +230,7 @@ class PortableOllama:
 
     def stop(self) -> None:
         proc, self._proc = self._proc, None
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+        procs.stop(proc)  # includes Ollama's model runner, which holds the model file open
 
     # ---- setup ----------------------------------------------------------
     def install(self, progress: Callable[[str, float | None], None]) -> None:

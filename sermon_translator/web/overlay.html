@@ -23,8 +23,11 @@ const box = document.getElementById("box");
 let timer;
 connectFeed((ev) => {
   if (ev.type === "clear") { box.replaceChildren(); return; }
+  if (ev.type === "remove") { box.querySelector(`[data-id="${ev.id}"]`)?.remove(); return; }
   if (ev.type !== "translation" || ev.lang !== lang) return;
-  box.append(el("div", "overlay-line", ev.text));
+  const line = el("div", "overlay-line", ev.text);
+  line.dataset.id = ev.id;
+  box.append(line);
   while (box.children.length > lines) box.firstChild.remove();
   [...box.children].forEach((c, i) => c.classList.toggle("old", i < box.children.length - 1));
   clearTimeout(timer);

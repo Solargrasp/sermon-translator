@@ -73,6 +73,11 @@ function bump() {
 
 connectFeed((ev) => {
   if (ev.type === "clear") { captions.length = 0; render(); return; }
+  if (ev.type === "remove") {
+    const i = captions.findIndex((c) => c.id === ev.id);
+    if (i >= 0) { captions.splice(i, 1); render(); }
+    return;
+  }
   if (ev.type === "display") { display = ev; render(); }
   else if (ev.type === "status") {
     const wasRunning = running;

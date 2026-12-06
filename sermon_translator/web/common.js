@@ -25,8 +25,11 @@ export function el(tag, cls, text) {
 
 // Keeps one caption block per segment id, filling in source + translations as they arrive.
 export class CaptionList {
-  constructor(container, { lang = "en", showSource = true, maxItems = 200, autoscroll = true } = {}) {
+  constructor(container, { lang = "en", showSource = true, maxItems = 200, autoscroll = true,
+                            showNotes = false, onRemove = null } = {}) {
     this.container = container;
+    this.showNotes = showNotes;  // translator's notes (operator only, never the audience)
+    this.onRemove = onRemove;    // operator: a ✕ on each line to take a wrong one off every screen
     this.lang = lang;
     this.showSource = showSource;
     this.maxItems = maxItems;
@@ -41,8 +44,18 @@ export class CaptionList {
       const tr = el("div", "tr");
       src.dataset.noI18n = tr.dataset.noI18n = "";  // the interface language never touches captions
       const meta = el("div", "meta");
-      root.append(tr, src, meta);
-      item = { root, src, tr, meta };
+      const note = el("div", "note");
+      note.hidden = true;
+      note.dataset.noI18n = "";
+      root.append(tr, src, note, meta);
+      if (this.onRemove) {
+        const x = el("button", "caption-remove", "✕");
+        x.title = "Remove this line from every screen";
+        x.setAttribute("aria-label", "Remove this line from every screen");
+        x.addEventListener("click", () => this.onRemove(id));
+        root.append(x);
+      }
+      item = { root, src, tr, meta, note };
       this.items.set(id, item);
       this.container.append(root);
       while (this.items.size > this.maxItems) {
@@ -64,7 +77,12 @@ export class CaptionList {
       it.src.hidden = !this.showSource;
       it.tr.textContent = ev.text;
       it.root.classList.remove("pending");
+      it.note.textContent = this.showNotes && ev.note ? "Translator's note: " + ev.note : "";
+      it.note.hidden = !it.note.textContent;
       it.meta.textContent = `${ev.latency.toFixed(1)}s behind · speech ${ev.asr_ms}ms · translate ${ev.mt_ms}ms · ${ev.engine}`;
+    } else if (ev.type === "remove") {
+      this.remove(ev.id);
+      return;
     } else {
       return;
     }
@@ -77,6 +95,10 @@ export class CaptionList {
   scrollToEnd() {
     const s = this.container.closest(".scroll") || document.scrollingElement;
     s.scrollTop = s.scrollHeight;
+  }
+  remove(id) {
+    const it = this.items.get(id);
+    if (it) { it.root.remove(); this.items.delete(id); }
   }
   clear() { this.items.clear(); this.container.replaceChildren(); }
 }

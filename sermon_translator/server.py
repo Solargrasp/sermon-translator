@@ -80,6 +80,16 @@ class Broadcaster:
             self.history.clear()  # phones that connect later don't get the old lines either
         self.publish({"type": "clear"})
 
+    def remove(self, line_id: int) -> set[str]:
+        """Take one line off every screen (a wrong translation). Returns its Korean text."""
+        with self._lock:
+            gone = [e for e in self.history if e.get("id") == line_id]
+            keep = [e for e in self.history if e.get("id") != line_id]
+            self.history.clear()
+            self.history.extend(keep)
+        self.publish({"type": "remove", "id": line_id})
+        return {e["text"] if e["type"] == "source" else e.get("source", "") for e in gone} - {""}
+
     def publish(self, event: dict) -> None:
         if event["type"] in ("source", "translation"):
             with self._lock:
@@ -500,6 +510,30 @@ def create_app(controller: Controller) -> FastAPI:
             return {"ok": False}
         controller.quit()
         return {"ok": True}
+
+    @app.post("/api/remove-line")
+    def remove_line(data: dict):
+        """Remove one caption everywhere (e.g. a wrong translation), and stop the translator
+        from using it as context for the next lines."""
+        try:
+            line_id = int(data["id"])
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400, "Which line?")
+        texts = controller.broadcaster.remove(line_id)
+        if texts and hasattr(controller.pipeline, "forget"):
+            controller.pipeline.forget(texts)
+        return {"ok": True}
+
+    @app.post("/api/timing")
+    def set_timing(data: dict):
+        """Caption length (where speech is cut). Allowed during a service; applies right away."""
+        keys = ("silence_ms", "soft_max_seconds", "max_chunk_seconds", "min_caption_words")
+        controller.settings.update({k: data[k] for k in keys if k in data})
+        controller.settings.save()
+        if hasattr(controller.pipeline, "apply_timing"):
+            controller.pipeline.apply_timing()
+        s = controller.settings
+        return {k: getattr(s, k) for k in keys}
 
     @app.post("/api/clear")
     def clear_text():

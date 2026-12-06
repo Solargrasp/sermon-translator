@@ -22,6 +22,7 @@ from .asr import create_asr
 from .config import Settings
 from .filters import clean
 from .mt import create_translator
+from .mt.prompt import split_notes
 from .mt.protect import translate as translate_with_glossary
 from .segmenter import SAMPLE_RATE, Segment, Segmenter
 
@@ -31,6 +32,7 @@ Emit = Callable[[dict], None]
 # When behind, combine waiting chunks up to this length (one recognition run instead of several).
 # Kept short: a 15 s merge turned into one 40-word caption after a long pause.
 MAX_MERGED_SECONDS = 8.0
+HOLD_SECONDS = 2.5  # how long a short fragment waits for the next piece before showing alone
 _STOP = object()
 
 
@@ -263,6 +265,21 @@ class Pipeline:
         return Segment(audio=np.concatenate(parts[:-1]), end_time=segs[-1].end_time,
                        forced_cut=segs[-1].forced_cut, speech_ratio=ratio), stop
 
+    def forget(self, source_texts: set[str]) -> None:
+        """A line the operator removed (wrong translation): don't use it as context any more,
+        so the mistake isn't carried into the next lines."""
+        for ctx in getattr(self, "_context", {}).values():
+            keep = [pair for pair in ctx if pair[0] not in source_texts]
+            ctx.clear()
+            ctx.extend(keep)
+
+    def apply_timing(self) -> None:
+        """Use changed chunk timing right away, even during a service."""
+        seg = getattr(self, "_segmenter", None)
+        if seg is not None:
+            s = self.settings
+            seg.set_timing(s.silence_ms, s.short_silence_ms, s.soft_max_seconds, s.max_chunk_seconds)
+
     def apply_voice_settings(self) -> None:
         """Use changed voice-detection settings right away, even during a service."""
         seg = getattr(self, "_segmenter", None)
@@ -297,12 +314,26 @@ class Pipeline:
                       f"{avg:.1f} s for every 1 s of speech, so captions fall further behind. "
                       f"To fix: {'; '.join(tips)}.")
 
+    def _send(self, item: dict) -> None:
+        self._seq += 1
+        item["id"] = self._seq
+        self.emit({"type": "source", "id": item["id"], "text": item["text"], "ts": time.time()})
+        self._mt_q.put(item)
+
     def _asr_loop(self) -> None:
         prompt = glossary_mod.whisper_prompt(self._glossary)
         previous = ""
+        held: dict | None = None  # a short fragment waiting to be joined with the next piece
         while True:
-            seg = self._asr_q.get()
+            try:
+                seg = self._asr_q.get(timeout=HOLD_SECONDS) if held else self._asr_q.get()
+            except queue.Empty:  # nothing followed the fragment: show it on its own after all
+                self._send(held)
+                held = None
+                continue
             if seg is _STOP:
+                if held:
+                    self._send(held)
                 self._mt_q.put(_STOP)
                 return
             assert isinstance(seg, Segment)
@@ -324,12 +355,21 @@ class Pipeline:
             text = clean(result, previous, speech_ratio=seg.speech_ratio)
             if text:
                 previous = text
-                self._seq += 1
-                item = {"id": self._seq, "text": text, "end_time": seg.end_time, "asr_ms": asr_ms,
+                item = {"text": text, "end_time": seg.end_time, "asr_ms": asr_ms,
                         "duration": round(seg.duration, 2), "rtf": round(rtf, 2)}
-                self.emit({"type": "source", "id": item["id"], "text": text, "ts": time.time()})
-                self._mt_q.put(item)
+                if held:  # join the waiting fragment with this piece (one caption)
+                    item["text"] = f"{held['text']} {text}"
+                    item["asr_ms"] += held["asr_ms"]
+                    item["duration"] = round(item["duration"] + held["duration"], 2)
+                    held = None
+                    self._send(item)
+                elif is_fragment(text, self.settings.min_caption_words) and not stop_after:
+                    held = item
+                else:
+                    self._send(item)
             if stop_after:
+                if held:
+                    self._send(held)
                 self._mt_q.put(_STOP)
                 return
 
@@ -372,11 +412,12 @@ class Pipeline:
                 return
         mt_ms = int((time.monotonic() - t0) * 1000)
         self._problem("translation", None)
+        out, note = split_notes(out or "")  # comments for the operator never reach the audience
         if not out:
             return
         self._context[lang].append((item["text"], out))
         self.emit({
-            "type": "translation", "id": item["id"], "lang": lang, "text": out,
+            "type": "translation", "id": item["id"], "lang": lang, "text": out, "note": note,
             "source": item["text"], "ts": time.time(),
             "latency": round(time.monotonic() - item["end_time"], 2),
             "asr_ms": item["asr_ms"], "mt_ms": mt_ms, "engine": engine.name, "rtf": item.get("rtf"),
@@ -388,6 +429,20 @@ class Pipeline:
 # separate card, and on older laptops (e.g. Radeon Vega) can be slower than the processor itself.
 _INTEGRATED_GPU_RE = re.compile(
     r"radeon\(tm\) graphics|radeon graphics|vega|radeon \d{3}m|intel.*(uhd|iris)", re.I)
+
+
+# Korean sentence endings (…다, …요, …까, …죠); a piece ending like this is a complete thought.
+_SENTENCE_END = re.compile(r"(다|요|까|죠|오|자|네|군|라)[.?!…\"'”’)\s]*$")
+
+
+def is_fragment(text: str, min_words: int) -> bool:
+    """A short piece that doesn't finish a sentence (e.g. "그래서 우리가"): translated alone it
+    makes an out-of-place 1-3 word caption, so it waits for the next piece."""
+    if min_words <= 1 or len(text.split()) >= min_words:
+        return False
+    if text.rstrip().endswith(("?", "!")):
+        return False
+    return not _SENTENCE_END.search(text.strip())
 
 
 def manual_threshold(settings: Settings) -> float | None:

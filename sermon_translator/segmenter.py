@@ -62,10 +62,7 @@ class Segmenter:
 
             vad = webrtcvad.Vad(vad_aggressiveness)
         self._vad = vad
-        self.silence_frames = max(1, silence_ms // FRAME_MS)
-        self.short_silence_frames = max(1, short_silence_ms // FRAME_MS)
-        self.soft_max_frames = int(soft_max_seconds * 1000 / FRAME_MS)
-        self.max_frames = int(max_chunk_seconds * 1000 / FRAME_MS)
+        self.set_timing(silence_ms, short_silence_ms, soft_max_seconds, max_chunk_seconds)
         self.min_speech_frames = int(min_chunk_seconds * 1000 / FRAME_MS)
 
         self._pending = np.zeros(0, dtype=np.float32)
@@ -163,6 +160,14 @@ class Segmenter:
         if length >= self.max_frames:
             return self._finish(forced=True)
         return None
+
+    def set_timing(self, silence_ms: int, short_silence_ms: int, soft_max_seconds: float,
+                   max_chunk_seconds: float) -> None:
+        """Where chunks are cut. Can change while running (applies from the current chunk on)."""
+        self.silence_frames = max(1, int(silence_ms) // FRAME_MS)
+        self.short_silence_frames = max(1, min(int(short_silence_ms), int(silence_ms)) // FRAME_MS)
+        self.soft_max_frames = int(soft_max_seconds * 1000 / FRAME_MS)
+        self.max_frames = max(self.soft_max_frames + 1, int(max_chunk_seconds * 1000 / FRAME_MS))
 
     def _finish(self, forced: bool) -> Segment | None:
         frames, speech_frames = self._frames, self._speech_frames
