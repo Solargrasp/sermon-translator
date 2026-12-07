@@ -79,3 +79,16 @@ def test_translator_notes_stay_off_the_audience_screen():
     assert split_notes(clean_output("We give thanks.\n\n**Note:** maybe 감사.", "en")) == ("We give thanks.", "maybe 감사.")
     assert split_notes(clean_output("Read John 3:16 (NIV).", "en")) == ("Read John 3:16 (NIV).", "")
     assert clean_output("[skip]\n\nOnly filler sounds.", "en") == ""
+
+
+def test_sermon_passage_and_topic_reach_the_prompts():
+    from sermon_translator.mt.prompt import system_prompt
+    plain = system_prompt("en")
+    sp = system_prompt("en", sermon={"passage": "히브리서 10:19-25", "topic": "믿음으로 나아가자"})
+    assert sp.startswith(plain) and "Scripture passage: 히브리서 10:19-25" in sp and "Topic: 믿음으로 나아가자" in sp
+    assert system_prompt("en", sermon={"passage": "", "topic": ""}) == plain  # optional
+    # speech recognition gets the Korean passage instead of the generic example sentence
+    lead = glossary.sermon_lead("히브리서 10:19-25", "믿음으로 나아가자")
+    assert lead.startswith("오늘 말씀은 히브리서 10:19-25입니다.") and "믿음으로 나아가자" in lead
+    assert glossary.whisper_prompt([glossary.Entry("히브리서", "Hebrews")], lead=lead).startswith(lead + "히브리서")
+    assert glossary.sermon_lead("Hebrews 10:19-25", "Drawing near") == glossary.sermon_lead()  # English: not for Whisper

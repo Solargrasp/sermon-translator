@@ -124,12 +124,25 @@ def load(path: Path = GLOSSARY_FILE) -> list[Entry]:
     return parse(load_text(path))
 
 
-def whisper_prompt(entries: list[Entry], max_chars: int = 200) -> str:
+def sermon_lead(passage: str = "", topic: str = "") -> str:
+    """Opening sentence of the Whisper prompt. With the sermon's passage (and topic) it primes
+    speech recognition for that book's names and words. Only Korean text is used here: an
+    English prompt would nudge Whisper towards writing English."""
+    hangul = lambda s: s and any("가" <= ch <= "힣" for ch in s)  # noqa: E731
+    if not hangul(passage) and not hangul(topic):
+        return _PROMPT_LEAD
+    lead = f"오늘 말씀은 {passage}입니다. " if hangul(passage) else "오늘 말씀을 함께 나누겠습니다. "
+    if hangul(topic):
+        lead += f"제목은 \"{topic[:60]}\"입니다. "
+    return lead + "사랑하는 성도 여러분, "
+
+
+def whisper_prompt(entries: list[Entry], max_chars: int = 200, lead: str | None = None) -> str:
     """Initial prompt for Whisper: natural Korean sentence + key vocabulary.
 
     Whisper only looks at the last ~224 tokens of the prompt, so keep it short.
     """
-    prompt = _PROMPT_LEAD
+    prompt = lead or _PROMPT_LEAD
     seen = set()
     for e in entries:
         if e.ko in seen:

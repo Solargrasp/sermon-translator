@@ -17,6 +17,7 @@ class OllamaTranslator:
         self.url = url.rstrip("/")
         self.name = f"Ollama ({model}, local)"
         self._http = httpx.Client(timeout=httpx.Timeout(30.0, connect=2.0))
+        self.sermon: dict | None = None  # today's passage/topic, typed by the operator
         self.on_drive = False  # True when Ollama runs from the USB drive (portable mode)
 
     def check(self) -> None:
@@ -51,7 +52,7 @@ class OllamaTranslator:
             "keep_alive": "60m",
             "options": {"temperature": 0.2},
             "messages": [
-                {"role": "system", "content": system_prompt(target_lang)},
+                {"role": "system", "content": system_prompt(target_lang, sermon=self.sermon)},
                 {"role": "user", "content": user_message(text, context, target_lang, glossary)},
             ],
         })

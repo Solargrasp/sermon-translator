@@ -11,10 +11,28 @@ MAX_TERMS_PER_REQUEST = 60  # far more than a few sentences ever contain
 SKIP_TOKEN = "[skip]"
 
 
-def system_prompt(target_lang: str, glossary: list[Entry] | None = None) -> str:
+def sermon_section(sermon: dict | None) -> str:
+    """What the operator typed about today's sermon, for the translator's background."""
+    sermon = sermon or {}
+    lines = [f"- {label}: {sermon[k]}" for k, label in (("passage", "Scripture passage"), ("topic", "Topic"))
+             if sermon.get(k)]
+    if not lines:
+        return ""
+    return ("\n\nAbout this sermon (from the church's operator):\n" + "\n".join(lines) + "\n"
+            "Use this as background: it helps you recognise quotations from the passage (render them "
+            "in standard Bible wording), names, and the theme. Translate only what the pastor actually "
+            "says; never add the passage or topic to a caption yourself.")
+
+
+def system_prompt(target_lang: str, glossary: list[Entry] | None = None, sermon: dict | None = None) -> str:
     """Instructions that are the same for every chunk (so they can be cached). The glossary is
-    not included here: only the terms that occur in each chunk are sent, with the chunk."""
+    not included here: only the terms that occur in each chunk are sent, with the chunk.
+    `sermon`: optional {"passage", "topic"} the operator typed for today's sermon."""
     lang = LANGUAGE_NAMES.get(target_lang, target_lang)
+    return _instructions(lang) + sermon_section(sermon)
+
+
+def _instructions(lang: str) -> str:
     return f"""You are a live interpreter for a Korean Christian church service. A pastor is \
 preaching in Korean; your translation is shown as live captions to {lang}-speaking members of \
 the congregation, a few seconds behind the speaker.

@@ -23,6 +23,7 @@ class ClaudeTranslator:
         self.name = f"Claude ({model})"
         self._client: anthropic.Anthropic | None = None
         self.on_usage = None  # callback(event) for the usage/cost meter
+        self.sermon: dict | None = None  # today's passage/topic, typed by the operator
 
     def _get_client(self) -> anthropic.Anthropic:
         if self._client is None:
@@ -50,7 +51,7 @@ class ClaudeTranslator:
             # The system prompt is identical for every chunk, so cache it.
             system=[{
                 "type": "text",
-                "text": system_prompt(target_lang),
+                "text": system_prompt(target_lang, sermon=self.sermon),
                 "cache_control": {"type": "ephemeral"},
             }],
             messages=[{"role": "user", "content": user_message(text, context, target_lang, glossary)}],

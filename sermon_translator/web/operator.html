@@ -46,6 +46,15 @@
 
       <!-- Live -->
       <div class="tab" id="tab-live">
+        <h3>This sermon <span class="th-note">(optional)</span></h3>
+        <label for="sermon_passage">Bible passage</label>
+        <input type="text" id="sermon_passage" maxlength="200" placeholder="e.g. 히브리서 10:19-25" autocomplete="off">
+        <label for="sermon_topic">Topic or title</label>
+        <input type="text" id="sermon_topic" maxlength="300" placeholder="e.g. 믿음으로 나아가자 (Drawing near in faith)" autocomplete="off">
+        <div class="hint"><span id="sermonMsg" role="status" aria-live="polite"></span>
+          Helps recognise and translate the passage, names and theme. Works in Korean or English; Korean also helps speech recognition. Can be changed during a service. Never shown to the audience.
+          <button class="linkish" id="sermonClear" type="button" style="margin-top:0">Clear</button></div>
+
         <h3>Audience screen</h3>
         <div class="preview" id="preview">
           <iframe src="/present?preview=1" title="Audience screen preview" tabindex="-1"></iframe>

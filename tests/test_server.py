@@ -136,3 +136,14 @@ def test_caption_timing_changes_during_a_service():
         r = client.post("/api/timing", json={"soft_max_seconds": 6, "max_chunk_seconds": 5, "min_caption_words": 3}).json()
         assert r["soft_max_seconds"] == 6 and r["max_chunk_seconds"] == 7  # max kept above the target
         assert r["min_caption_words"] == 3 and applied
+
+
+def test_sermon_info_can_change_during_a_service():
+    client, controller = make_client()
+    applied = []
+    controller.pipeline.apply_sermon = lambda: applied.append(True)
+    with client:
+        controller.pipeline.state = "running"
+        r = client.post("/api/sermon", json={"passage": " 히브리서  10:19-25 ", "topic": "믿음"}).json()
+        assert r == {"passage": "히브리서 10:19-25", "topic": "믿음"} and applied
+        assert client.get("/api/state").json()["settings"]["sermon_passage"] == "히브리서 10:19-25"

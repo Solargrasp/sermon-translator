@@ -524,6 +524,17 @@ def create_app(controller: Controller) -> FastAPI:
             controller.pipeline.forget(texts)
         return {"ok": True}
 
+    @app.post("/api/sermon")
+    def set_sermon(data: dict):
+        """Today's passage and topic (optional). Allowed during a service; the next line uses it."""
+        changes = {f"sermon_{k}": data[k] for k in ("passage", "topic") if k in data}
+        controller.settings.update(changes)
+        controller.settings.save()
+        if hasattr(controller.pipeline, "apply_sermon"):
+            controller.pipeline.apply_sermon()
+        s = controller.settings
+        return {"passage": s.sermon_passage, "topic": s.sermon_topic}
+
     @app.post("/api/timing")
     def set_timing(data: dict):
         """Caption length (where speech is cut). Allowed during a service; applies right away."""
@@ -581,6 +592,7 @@ def create_app(controller: Controller) -> FastAPI:
             import time
 
             t = create_translator(kind, controller.settings)
+            t.sermon = {"passage": controller.settings.sermon_passage, "topic": controller.settings.sermon_topic}
             t.check()
             t0 = time.monotonic()
             from .mt.protect import translate as translate_with_glossary

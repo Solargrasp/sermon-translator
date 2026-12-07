@@ -57,6 +57,8 @@ async function refresh() {
   for (const id of ["local_asr_model", "local_asr_engine", "claude_model", "claude_effort", "ollama_model", "ollama_url"])
     $(id).value = s[id];
   renderTiming(s);
+  if (document.activeElement !== $("sermon_passage")) $("sermon_passage").value = s.sermon_passage || "";
+  if (document.activeElement !== $("sermon_topic")) $("sermon_topic").value = s.sermon_topic || "";
   for (const id of ["fallback_to_local", "lan_access", "save_transcripts"]) $(id).checked = s[id];
   document.querySelector('[data-lang="ja"]').checked = s.target_langs.includes("ja");
 
@@ -269,6 +271,25 @@ $("voiceDb").addEventListener("input", (e) => {
 $("voiceDb").addEventListener("change", async (e) => {
   await setVoice({ voice_threshold_db: Number(e.target.value) });
   dragging = false;
+});
+
+// ---------- this sermon (passage & topic, live) ----------
+async function saveSermon(change) {
+  try {
+    const r = await api("/api/sermon", change);
+    state.settings.sermon_passage = r.passage;
+    state.settings.sermon_topic = r.topic;
+    $("sermonMsg").textContent = "Saved ✓";
+    setTimeout(() => ($("sermonMsg").textContent = ""), 2500);
+  } catch (e) { addWarning(e.message); }
+}
+for (const [id, key] of [["sermon_passage", "passage"], ["sermon_topic", "topic"]]) {
+  $(id).addEventListener("change", () => saveSermon({ [key]: $(id).value.trim() }));
+  $(id).addEventListener("keydown", (e) => e.key === "Enter" && $(id).blur());
+}
+$("sermonClear").addEventListener("click", () => {
+  $("sermon_passage").value = $("sermon_topic").value = "";
+  saveSermon({ passage: "", topic: "" });
 });
 
 // ---------- caption length (live) ----------

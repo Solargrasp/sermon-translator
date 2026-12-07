@@ -123,6 +123,11 @@ class Settings:
     # to be joined with the next piece, instead of becoming a lone 1-3 word caption. 1 = off.
     min_caption_words: int = 4
 
+    # This sermon (optional, typed by the operator): helps recognise and translate the passage
+    # and theme. Can be changed during a service.
+    sermon_passage: str = ""   # e.g. "히브리서 10:19-25"
+    sermon_topic: str = ""     # e.g. "믿음으로 나아가자"
+
     # Interface language for the operator screens: "auto" (follow the computer), "ko" or "en".
     # The audience screens (projector, phones) always show the translation.
     ui_language: str = "auto"
@@ -173,6 +178,8 @@ class Settings:
         self.soft_max_seconds = max(2.0, min(12.0, float(self.soft_max_seconds)))
         self.max_chunk_seconds = max(self.soft_max_seconds + 1.0, min(15.0, float(self.max_chunk_seconds)))
         self.min_caption_words = max(1, min(8, int(self.min_caption_words)))
+        self.sermon_passage = " ".join(str(self.sermon_passage or "").split())[:200]
+        self.sermon_topic = " ".join(str(self.sermon_topic or "").split())[:300]
         if self.ui_language not in ("auto", "ko", "en"):
             self.ui_language = "auto"
         if self.claude_effort not in ("low", "medium", "high", "xhigh", "max"):

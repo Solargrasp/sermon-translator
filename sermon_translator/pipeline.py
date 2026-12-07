@@ -137,6 +137,7 @@ class Pipeline:
                 except Exception:
                     log.info("No local fallback translator available")
 
+            self.apply_sermon()
             self._context = {lang: collections.deque(maxlen=s.context_segments) for lang in s.target_langs}
             for stage in list(self._problems):
                 self._problem(stage, None)
@@ -265,6 +266,21 @@ class Pipeline:
         return Segment(audio=np.concatenate(parts[:-1]), end_time=segs[-1].end_time,
                        forced_cut=segs[-1].forced_cut, speech_ratio=ratio), stop
 
+    def sermon(self) -> dict:
+        s = self.settings
+        return {"passage": s.sermon_passage, "topic": s.sermon_topic}
+
+    def apply_sermon(self) -> None:
+        """Give the translators today's passage/topic (also during a service: next line on)."""
+        for t in (getattr(self, "_translator", None), getattr(self, "_fallback", None)):
+            if t is not None:
+                t.sermon = self.sermon()
+
+    def _whisper_prompt(self) -> str:
+        s = self.settings
+        return glossary_mod.whisper_prompt(self._glossary,
+                                           lead=glossary_mod.sermon_lead(s.sermon_passage, s.sermon_topic))
+
     def forget(self, source_texts: set[str]) -> None:
         """A line the operator removed (wrong translation): don't use it as context any more,
         so the mistake isn't carried into the next lines."""
@@ -321,7 +337,6 @@ class Pipeline:
         self._mt_q.put(item)
 
     def _asr_loop(self) -> None:
-        prompt = glossary_mod.whisper_prompt(self._glossary)
         previous = ""
         held: dict | None = None  # a short fragment waiting to be joined with the next piece
         while True:
@@ -340,7 +355,7 @@ class Pipeline:
             seg, stop_after = self._take_segments(seg)
             t0 = time.monotonic()
             try:
-                result = self._asr.transcribe(seg.audio, prompt=prompt)
+                result = self._asr.transcribe(seg.audio, prompt=self._whisper_prompt())
             except Exception as e:
                 log.exception("ASR failed")
                 self._problem("speech", f"Speech recognition isn't working: {e}")
