@@ -472,7 +472,9 @@ def create_app(controller: Controller) -> FastAPI:
         return {name: keys.has_key(name) for name in keys.ENV_VARS}
 
     def glossary_payload(text: str) -> dict:
-        return {"text": text, "entries": [vars(e) for e in glossary.parse(text)]}
+        return {"text": text, "entries": [{k: v for k, v in vars(e).items() if k != "asr"}
+                                          for e in glossary.parse(text)],
+                "people": [vars(p) for p in glossary.parse_people(text)]}
 
     @app.get("/api/glossary")
     def get_glossary():
@@ -480,12 +482,18 @@ def create_app(controller: Controller) -> FastAPI:
 
     @app.post("/api/glossary")
     def post_glossary(data: dict):
-        # Accepts rows from the table editor ("entries") or raw text ("text").
+        # Accepts rows from the table editor ("entries", "people") or raw text ("text").
         if "entries" in data:
             rows = [glossary.Entry(ko=str(r.get("ko", "")), en=str(r.get("en", "")),
                                    ja=str(r.get("ja", "") or ""), exact=bool(r.get("exact")))
                     for r in data["entries"]]
-            text = glossary.serialize(rows)
+            if "people" in data:
+                people = [glossary.Person(*(str(r.get(k, "") or "").strip() for k in
+                                            ("ko_last", "ko_first", "en_first", "en_last", "title")))
+                          for r in data["people"] or []]
+            else:  # an older page: keep the people already saved
+                people = glossary.parse_people(glossary.load_text())
+            text = glossary.serialize(rows, people)
         else:
             text = data.get("text", "")
         glossary.save_text(text)
@@ -493,8 +501,10 @@ def create_app(controller: Controller) -> FastAPI:
 
     @app.post("/api/glossary/reset")
     def reset_glossary():
-        glossary.save_text(glossary.DEFAULT_GLOSSARY_TEXT)
-        return glossary_payload(glossary.DEFAULT_GLOSSARY_TEXT)
+        # Only the terms go back to the defaults; the church's people stay.
+        text = glossary.people_lines(glossary.load_text()) + glossary.DEFAULT_GLOSSARY_TEXT
+        glossary.save_text(text)
+        return glossary_payload(text)
 
     @app.post("/api/start")
     def start(data: dict | None = None):

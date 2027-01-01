@@ -281,7 +281,7 @@
       <div>
         <h2 id="glossTitle">Glossary</h2>
         <p id="glossDesc">Each row tells the app how to translate a Korean term. Tick <b>Exact</b> to force that exact spelling every time.
-          Terms near the top are also used as spelling hints for speech recognition, so keep your most important names first.</p>
+          Terms near the top are also used as spelling hints for speech recognition, so keep your most important names first. Put people's names in the <b>People</b> tab.</p>
       </div>
       <div class="gloss-tools">
         <label class="visually-hidden" for="glossSearch">Search terms</label>
@@ -290,11 +290,17 @@
         <button type="button" id="glossExport" title="Save the glossary as a spreadsheet (.csv)">Export CSV</button>
         <input type="file" id="glossFile" accept=".csv,.tsv,.txt,text/csv" hidden>
         <button type="button" class="primary" id="glossAdd">+ Add term</button>
+        <button type="button" class="primary" id="peopleAdd" hidden>+ Add person</button>
         <button type="button" class="icon-btn gloss-close" id="glossClose" title="Close" aria-label="Close glossary">✕</button>
       </div>
     </div>
 
-    <div class="gloss-body" id="glossTableWrap">
+    <div class="gloss-tabs" role="tablist" aria-label="Glossary sections">
+      <button type="button" role="tab" id="glossTabTerms" aria-selected="true" aria-controls="glossTableWrap">Terms</button>
+      <button type="button" role="tab" id="glossTabPeople" aria-selected="false" aria-controls="glossPeopleWrap">People</button>
+    </div>
+
+    <div class="gloss-body" id="glossTableWrap" role="tabpanel" aria-labelledby="glossTabTerms">
       <table class="gloss-table">
         <caption class="visually-hidden">Glossary terms</caption>
         <thead>
@@ -311,8 +317,29 @@
       </table>
       <div class="gloss-empty" id="glossEmpty" hidden>No terms match your search.</div>
     </div>
+    <div class="gloss-body" id="glossPeopleWrap" role="tabpanel" aria-labelledby="glossTabPeople" hidden>
+      <p class="hint people-hint">People in your church: pastors, elders, members, guest speakers. Their full Korean name is given to speech recognition first, so it is heard correctly, and the English name is always spelled exactly as you write it here. With a title (e.g. 목사님), “최 목사님” also becomes “Pastor Choi”.</p>
+      <table class="gloss-table people-table">
+        <caption class="visually-hidden">People</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="c-num">#</th>
+            <th scope="col">성 <span class="th-note">(Korean last name)</span></th>
+            <th scope="col">이름 <span class="th-note">(Korean first name)</span></th>
+            <th scope="col">직분 <span class="th-note">(title, optional)</span></th>
+            <th scope="col">English first name</th>
+            <th scope="col">English last name</th>
+            <th scope="col">Shown as</th>
+            <th scope="col" class="c-del"><span class="visually-hidden">Delete</span></th>
+          </tr>
+        </thead>
+        <tbody id="peopleRows"></tbody>
+      </table>
+      <div class="gloss-empty" id="peopleEmpty" hidden>No people yet. Press “+ Add person”.</div>
+      <div class="gloss-empty" id="peopleNoMatch" hidden>No people match your search.</div>
+    </div>
     <div class="gloss-body" id="glossTextWrap" hidden>
-      <label for="glossText" class="hint">One term per line: <code>Korean = English = Japanese</code>. Start a line with <code>!</code> for an exact replacement. Lines starting with <code>#</code> are notes.</label>
+      <label for="glossText" class="hint">One term per line: <code>Korean = English = Japanese</code>. Start a line with <code>!</code> for an exact replacement. People: <code>@ 성 / 이름 / 직분 = First / Last</code> (직분 optional). Lines starting with <code>#</code> are notes.</label>
       <textarea id="glossText" spellcheck="false"></textarea>
     </div>
 

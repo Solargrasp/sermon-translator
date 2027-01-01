@@ -92,3 +92,45 @@ def test_sermon_passage_and_topic_reach_the_prompts():
     assert lead.startswith("오늘 말씀은 히브리서 10:19-25입니다.") and "믿음으로 나아가자" in lead
     assert glossary.whisper_prompt([glossary.Entry("히브리서", "Hebrews")], lead=lead).startswith(lead + "히브리서")
     assert glossary.sermon_lead("Hebrews 10:19-25", "Drawing near") == glossary.sermon_lead()  # English: not for Whisper
+
+
+def test_comments_about_speech_recognition_never_reach_the_audience():
+    from sermon_translator.mt.prompt import split_notes
+    for junk in ("The speech recogniser picked up *($*U(* which has no meaning.",
+                 "The speech recognizer seems to have garbled this chunk.",
+                 "This appears to be noise from the recording.",
+                 "*($*U(*",
+                 "I'm sorry, this cannot be translated."):
+        assert clean_output(junk, "en") == "", junk
+    caption, note = split_notes(clean_output(
+        "God is faithful. The transcription here is unclear, possibly 은혜.", "en"))
+    assert caption == "God is faithful." and "transcription" in note
+    # Ordinary sermon sentences are left alone.
+    for fine in ("It seems God is far away, but He is near.", "Sorry is not enough; we must repent.",
+                 "The Korean church prayed through the night."):
+        assert split_notes(clean_output(fine, "en")) == (fine, ""), fine
+
+
+def test_people_become_names_for_speech_and_translation():
+    text = ("@ 최 / 유진 / 목사님 = Yujin / Choi\n@ 김 / 은혜 = Grace / Kim\n"
+            "목사님 = Pastor\n은혜 = grace\n")
+    people = glossary.parse_people(text)
+    assert [(p.ko_full, p.en_full) for p in people] == [("최유진", "Yujin Choi"), ("김은혜", "Grace Kim")]
+    assert len(glossary.parse(text)) == 2  # people lines are not terms
+    entries = glossary.person_entries(people, glossary.parse(text))
+    table = {e.ko: (e.en, e.exact) for e in entries}
+    assert table["최유진 목사님"] == ("Pastor Yujin Choi", True)
+    assert table["최 목사님"] == ("Pastor Choi", True)
+    assert table["최유진"] == ("Yujin Choi", True)
+    assert table["유진"] == ("Yujin", False)
+    assert "은혜" not in table  # a given name that is also a glossary word stays "grace"
+    # Full names come first in the speech-recognition hint, once each.
+    prompt = glossary.whisper_prompt(entries + glossary.parse(text))
+    assert "최유진 목사님, 김은혜, 목사님" in prompt and "최 목사님" not in prompt
+    # Round trip through the file format.
+    again = glossary.serialize(glossary.parse(text), people)
+    assert glossary.parse_people(again) == people and len(glossary.parse(again)) == 2
+
+    from sermon_translator.mt.protect import protect
+    protected, mapping = protect("최 목사님께서 최유진 목사님과 함께", entries, "en")
+    assert sorted(mapping.values()) == ["Pastor Choi", "Pastor Yujin Choi"]

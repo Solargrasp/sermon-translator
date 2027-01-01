@@ -44,6 +44,12 @@ def test_settings_glossary_and_lock_while_running():
         assert client.post("/api/settings", json={"mode": "local"}).json()["settings"]["mode"] == "local"
         assert len(client.post("/api/glossary", json={"text": "교회 = church\n"}).json()["entries"]) == 1
         assert client.get("/api/glossary").json()["text"] == "교회 = church\n"
+        people = [{"ko_last": "최", "ko_first": "유진", "title": "목사님", "en_first": "Yujin", "en_last": "Choi"}]
+        data = client.post("/api/glossary", json={"entries": [{"ko": "교회", "en": "church"}], "people": people}).json()
+        assert data["people"] == people and len(data["entries"]) == 1
+        # An older page that only sends terms keeps the people; resetting the terms keeps them too.
+        assert client.post("/api/glossary", json={"entries": [{"ko": "교회", "en": "church"}]}).json()["people"] == people
+        assert client.post("/api/glossary/reset", json={}).json()["people"] == people
         controller.pipeline.state = "running"
         assert client.post("/api/settings", json={"mode": "cloud"}).status_code == 409
 

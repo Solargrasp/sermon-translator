@@ -240,8 +240,33 @@ const KO = {
   "Remove the “=” sign": "“=” 기호를 지우세요",
   " · unsaved changes": " · 저장되지 않은 변경 사항",
   "e.g. New Life Church": "예: New Life Church",
-  "Replace the whole glossary with the default list of church terms? Your own terms will be removed.":
-    "용어집 전체를 기본 교회 용어 목록으로 바꿀까요? 직접 추가한 용어는 삭제됩니다.",
+  "Replace the whole glossary with the default list of church terms? Your own terms will be removed. People are kept.":
+    "용어집 전체를 기본 교회 용어 목록으로 바꿀까요? 직접 추가한 용어는 삭제됩니다. 사람 목록은 그대로 유지됩니다.",
+  // people tab
+  "Glossary sections": "용어집 구분",
+  "Terms": "용어",
+  "People": "사람",
+  "+ Add person": "+ 사람 추가",
+  "Search people…": "사람 검색…",
+  "People in your church: pastors, elders, members, guest speakers. Their full Korean name is given to speech recognition first, so it is heard correctly, and the English name is always spelled exactly as you write it here. With a title (e.g. 목사님), “최 목사님” also becomes “Pastor Choi”.":
+    "교회의 사람들: 목사님, 장로님, 성도, 초청 강사. 한국어 성함은 음성 인식에 가장 먼저 전달되어 정확히 알아듣고, 영어 이름은 여기에 쓴 그대로 표시됩니다. 직분(예: 목사님)을 넣으면 “최 목사님”도 “Pastor Choi”가 됩니다.",
+  "(Korean last name)": "(한국어 성)",
+  "(Korean first name)": "(한국어 이름)",
+  "(title, optional)": "(선택)",
+  "English first name": "영어 이름 (First)",
+  "English last name": "영어 성 (Last)",
+  "Shown as": "자막 표시",
+  "No people yet. Press “+ Add person”.": "아직 사람이 없습니다. “+ 사람 추가”를 누르세요.",
+  "No people match your search.": "검색과 일치하는 사람이 없습니다.",
+  "Delete this person": "이 사람 삭제",
+  "Korean last name is missing": "한국어 성이 비어 있습니다",
+  "Korean first name is missing": "한국어 이름이 비어 있습니다",
+  "English name is missing": "영어 이름이 비어 있습니다",
+  "e.g. 최": "예: 최",
+  "e.g. 유진": "예: 유진",
+  "e.g. 목사님": "예: 목사님",
+  "e.g. Yujin": "예: Yujin",
+  "e.g. Choi": "예: Choi",
   "Discard your unsaved glossary changes?": "저장하지 않은 용어집 변경 사항을 버릴까요?",
   "Import glossary": "용어집 가져오기",
   "Show terms that will change": "바뀔 용어 보기",
@@ -395,10 +420,10 @@ const KO_HTML = {
     "<b>용도:</b> 설교 음성을 이 컴퓨터 대신 클라우드에서 한국어 텍스트로 바꿉니다. <b>완전 클라우드</b> 모드에서만 사용하며, 둘 중 <b>하나</b>만 있으면 됩니다.",
   "<b>Exact</b> terms are always output with exactly your spelling. Other terms are strong suggestions the translator follows. Changes apply the next time you press Start.":
     "<b>정확히</b>로 표시한 용어는 항상 입력한 철자 그대로 출력됩니다. 다른 용어는 번역기가 따르는 강한 권장 사항입니다. 변경 사항은 다음에 시작을 누를 때 적용됩니다.",
-  "Each row tells the app how to translate a Korean term. Tick <b>Exact</b> to force that exact spelling every time. Terms near the top are also used as spelling hints for speech recognition, so keep your most important names first.":
-    "각 줄은 한국어 용어를 어떻게 번역할지 알려줍니다. <b>정확히</b>를 체크하면 매번 그 철자 그대로 출력합니다. 위쪽에 있는 용어는 음성 인식의 철자 힌트로도 쓰이므로, 가장 중요한 이름을 맨 위에 두세요.",
-  "One term per line: <code>Korean = English = Japanese</code>. Start a line with <code>!</code> for an exact replacement. Lines starting with <code>#</code> are notes.":
-    "한 줄에 용어 하나: <code>한국어 = 영어 = 일본어</code>. 줄을 <code>!</code>로 시작하면 정확히 바꾸기입니다. <code>#</code>으로 시작하는 줄은 메모입니다.",
+  "Each row tells the app how to translate a Korean term. Tick <b>Exact</b> to force that exact spelling every time. Terms near the top are also used as spelling hints for speech recognition, so keep your most important names first. Put people's names in the <b>People</b> tab.":
+    "각 줄은 한국어 용어를 어떻게 번역할지 알려줍니다. <b>정확히</b>를 체크하면 매번 그 철자 그대로 출력합니다. 위쪽에 있는 용어는 음성 인식의 철자 힌트로도 쓰이므로, 가장 중요한 이름을 맨 위에 두세요. 사람 이름은 <b>사람</b> 탭에 넣으세요.",
+  "One term per line: <code>Korean = English = Japanese</code>. Start a line with <code>!</code> for an exact replacement. People: <code>@ 성 / 이름 / 직분 = First / Last</code> (직분 optional). Lines starting with <code>#</code> are notes.":
+    "한 줄에 용어 하나: <code>한국어 = 영어 = 일본어</code>. 줄을 <code>!</code>로 시작하면 정확히 바꾸기입니다. 사람: <code>@ 성 / 이름 / 직분 = First / Last</code> (직분은 선택). <code>#</code>으로 시작하는 줄은 메모입니다.",
   "Nothing is saved until you review the table and press <b>Save</b>.":
     "표를 확인하고 <b>저장</b>을 누르기 전까지는 아무것도 저장되지 않습니다.",
 };
@@ -480,8 +505,18 @@ const PATTERNS = [
   [/^Portable mode is on\. Close Sermon Translator and open it again\.\n\nData folder: (.+)$/,
     (m) => `휴대용 모드가 켜졌습니다. 설교 번역기를 닫고 다시 여세요.\n\n데이터 폴더: ${m[1]}`],
   // glossary
+  [/^(\d+) terms · (\d+) exact · (\d+) people(.*)$/, (m) => `용어 ${m[1]}개 · 정확히 ${m[2]}개 · 사람 ${m[3]}명${glossRest(m[4])}`],
   [/^(\d+) terms · (\d+) exact(.*)$/, (m) => `용어 ${m[1]}개 · 정확히 ${m[2]}개${glossRest(m[3])}`],
+  [/^(\d+) terms, (\d+) exact, (\d+) people\.$/, (m) => `용어 ${m[1]}개, 정확히 ${m[2]}개, 사람 ${m[3]}명.`],
   [/^(\d+) terms, (\d+) exact\.$/, (m) => `용어 ${m[1]}개, 정확히 ${m[2]}개.`],
+  [/^Same name as row (.+)$/, (m) => `${m[1]}번 줄과 이름이 같습니다`],
+  [/^Delete person (\d+)$/, (m) => `${m[1]}번 사람 삭제`],
+  [/^(Korean last name|Korean first name|Title|English first name|English last name), row (\d+)$/,
+    (m) => `${{ "Korean last name": "한국어 성", "Korean first name": "한국어 이름", "Title": "직분",
+                "English first name": "영어 이름", "English last name": "영어 성" }[m[1]]}, ${m[2]}번 줄`],
+  [/^(.+) → (.+) · (.+): add it to Terms for “Pastor …”$/, (m) => `${m[1]} → ${m[2]} · ${m[3]}: “Pastor …”로 표시하려면 용어에 추가하세요`],
+  [/^Saved ✓ (\d+) terms, (\d+) people\. Applies the next time you press Start\.$/,
+    (m) => `저장됨 ✓ 용어 ${m[1]}개, 사람 ${m[2]}명. 다음에 시작을 누를 때 적용됩니다.`],
   [/^Same Korean as row (.+)$/, (m) => `${m[1]}번 줄과 한국어가 같습니다`],
   [/^(Korean|English|Japanese), row (\d+)$/, (m) => `${t(m[1])}, ${m[2]}번 줄`],
   [/^Exact replacement, row (\d+)$/, (m) => `정확히 바꾸기, ${m[1]}번 줄`],

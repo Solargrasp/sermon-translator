@@ -70,7 +70,9 @@ translation or the speech recognition.
 - If there is something the operator should know (e.g. a word that was probably misheard), put it \
 on a separate last line that starts with "NOTE:". Only the operator sees that line.
 - If the new chunk contains only filler sounds, a fragment with no translatable meaning, or \
-obvious speech-recognition noise, output exactly {SKIP_TOKEN}"""
+obvious speech-recognition noise (random symbols, garbled text), output exactly {SKIP_TOKEN}. Never \
+describe the problem in the caption (no "The speech recogniser picked up…"): either translate, or \
+output {SKIP_TOKEN}, optionally with a NOTE: line."""
 
 
 def relevant_terms(glossary: list[Entry], texts: list[str], target_lang: str) -> list[Entry]:
@@ -146,7 +148,25 @@ def split_notes(text: str) -> tuple[str, str]:
     for m in _NOTE_ASIDE.finditer(caption):
         notes.append(m.group(0).strip().strip("()[]").strip())
     caption = re.sub(r"\s{2,}", " ", _NOTE_ASIDE.sub("", caption)).strip()
+    # Whole sentences about the speech recognition or the input ("The speech recogniser picked
+    # up *($*…") are comments too, even when the model forgets the NOTE: label.
+    kept = []
+    for sentence in re.split(r"(?<=[.!?…])\s+", caption):
+        (notes.append(sentence) if _META.search(sentence) else kept.append(sentence))
+    caption = " ".join(kept).strip()
+    if not re.search(r"[^\W\d_]{2,}", caption):
+        caption = ""  # only symbols or stray letters left, e.g. "*($*U(*"
     return caption, " ".join(n for n in notes if n)
+
+
+# Words a sermon caption never needs but a model's comment about its input does.
+_META = re.compile(
+    r"speech[- ]?recogni|recogni[sz]er|\btranscri(?:pt|b|ption)|\bmis-?heard|mistranscri|garbled|"
+    r"\bchunks?\b|\b(?:un)?translatable\b|unintelligible|nonsensical|placeholder|\bASR\b|"
+    r"(?:cannot|can't|can not|unable to) (?:be )?translat|no (?:meaningful|clear|discernible) "
+    r"(?:content|text|speech|words|meaning)|\bthe (?:input|source text|korean (?:text|input))\b|"
+    r"\b(?:it|this) (?:seems|appears|looks) (?:like |to be )?(?:the |a |an )?(?:audio|recording|input|noise)|"
+    r"^(?:I'm sorry|Sorry,|I cannot|I can't|As an AI)", re.IGNORECASE)
 
 
 def clean_output(text: str, target_lang: str) -> str:

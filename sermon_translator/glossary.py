@@ -4,6 +4,7 @@ File format (one entry per line, editable in the app):
 
     Korean = English = Japanese
     ! Korean = English = Japanese     <- leading "!" = exact replacement
+    @ 성 / 이름 / 직분 = First / Last   <- a person (직분 = optional title, e.g. 목사님)
     # comments start with '#'; the Japanese column is optional
 
 Normal entries are instructions to the translator. Exact entries are
@@ -12,6 +13,7 @@ text afterwards, so the output always uses that exact spelling.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,6 +72,7 @@ class Entry:
     en: str
     ja: str = ""
     exact: bool = False
+    asr: bool = True  # also used as a spelling hint for speech recognition
 
     def target(self, lang: str) -> str:
         return {"en": self.en, "ja": self.ja}.get(lang, "")
@@ -79,7 +82,7 @@ def parse(text: str) -> list[Entry]:
     entries: list[Entry] = []
     for raw in text.splitlines():
         line = raw.strip()
-        if not line or line.startswith("#"):
+        if not line or line.startswith("#") or line.startswith("@"):
             continue
         exact = line.startswith("!")
         if exact:
@@ -91,15 +94,90 @@ def parse(text: str) -> list[Entry]:
     return entries
 
 
+@dataclass
+class Person:
+    """Someone named in sermons. Korean names are written family name first (최 유진),
+    English ones given name first (Yujin Choi)."""
+    ko_last: str
+    ko_first: str
+    en_first: str
+    en_last: str
+    title: str = ""  # optional Korean title, e.g. 목사님, 장로님, 집사님
+
+    @property
+    def ko_full(self) -> str:
+        return self.ko_last + self.ko_first
+
+    @property
+    def en_full(self) -> str:
+        return " ".join(x for x in (self.en_first, self.en_last) if x)
+
+
+def _clean(s: str) -> str:
+    return " ".join(str(s).replace("=", " ").replace("/", " ").split())
+
+
+def parse_people(text: str) -> list[Person]:
+    people = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line.startswith("@"):
+            continue
+        ko, _, en = line[1:].partition("=")
+        ko_parts = [x.strip() for x in ko.split("/")] + ["", "", ""]
+        en_parts = [x.strip() for x in en.split("/")] + ["", ""]
+        p = Person(ko_parts[0], ko_parts[1], en_parts[0], en_parts[1], ko_parts[2])
+        if p.ko_last and p.ko_first and (p.en_first or p.en_last):
+            people.append(p)
+    return people
+
+
+def _title_lookup(entries: list[Entry]) -> dict[str, str]:
+    table = {}
+    for e in entries:
+        table.setdefault(re.sub(r"\s+", "", e.ko), e.en)
+    return table
+
+
+def person_entries(people: list[Person], entries: list[Entry]) -> list[Entry]:
+    """Glossary entries for people, so the translator spells their names the same way every
+    time: 최유진 → Yujin Choi, 최유진 목사님 / 최 목사님 → Pastor Yujin Choi / Pastor Choi, and
+    the given name alone (유진 → Yujin) as a suggestion. Only the full name (with the title)
+    is a hint for speech recognition; the rest would crowd the short Whisper prompt."""
+    titles = _title_lookup(entries)
+    known = set(titles)
+    out: list[Entry] = []
+    for p in people:
+        title = re.sub(r"\s+", "", p.title)
+        title_en = titles.get(title) or titles.get(title + "님") or titles.get(title.removesuffix("님"))
+        if title and title_en:
+            out.append(Entry(f"{p.ko_full} {title}", f"{title_en} {p.en_full}", exact=True))
+            out.append(Entry(f"{p.ko_full}", p.en_full, exact=True, asr=False))
+            if p.en_last:
+                out.append(Entry(f"{p.ko_last} {title}", f"{title_en} {p.en_last}", exact=True, asr=False))
+        else:
+            out.append(Entry(p.ko_full, p.en_full, exact=True))
+        # A given name can also be an ordinary word (은혜, 사랑): only add it when the glossary
+        # doesn't already use that word, and never as an exact replacement.
+        if p.en_first and len(p.ko_first) >= 2 and p.ko_first not in known:
+            out.append(Entry(p.ko_first, p.en_first, asr=False))
+    return out
+
+
 _HEADER = """\
 # Korean = English = Japanese   (Japanese optional)
 # A leading "!" means exact replacement: always output exactly this text.
 """
+_PEOPLE_HEADER = "# People: @ 성 / 이름 / 직분 = First name / Last name   (직분 = optional title)"
 
 
-def serialize(entries: list[Entry]) -> str:
+def serialize(entries: list[Entry], people: list[Person] | None = None) -> str:
     """Turn entries (e.g. from the table editor) back into the glossary file format."""
     lines = [_HEADER.rstrip("\n")]
+    if people:
+        lines.append(_PEOPLE_HEADER)
+        lines += [person_line(p) for p in people if _clean(p.ko_last) and _clean(p.ko_first)]
+        lines.append("")
     for e in entries:
         ko, en, ja = (" ".join(x.replace("=", " ").split()) for x in (e.ko, e.en, e.ja))
         if not ko or not en:
@@ -107,6 +185,17 @@ def serialize(entries: list[Entry]) -> str:
         line = f"{ko} = {en}" + (f" = {ja}" if ja else "")
         lines.append(("! " if e.exact else "") + line)
     return "\n".join(lines) + "\n"
+
+
+def person_line(p: Person) -> str:
+    ko = " / ".join([_clean(p.ko_last), _clean(p.ko_first)] + ([_clean(p.title)] if _clean(p.title) else []))
+    return f"@ {ko} = {_clean(p.en_first)} / {_clean(p.en_last)}"
+
+
+def people_lines(text: str) -> str:
+    """The people part of a glossary file (kept when the terms are reset to the defaults)."""
+    people = parse_people(text)
+    return "\n".join([_PEOPLE_HEADER] + [person_line(p) for p in people]) + "\n\n" if people else ""
 
 
 def load_text(path: Path = GLOSSARY_FILE) -> str:
@@ -121,7 +210,11 @@ def save_text(text: str, path: Path = GLOSSARY_FILE) -> None:
 
 
 def load(path: Path = GLOSSARY_FILE) -> list[Entry]:
-    return parse(load_text(path))
+    """Everything the pipeline uses: people first (names are what speech recognition gets
+    wrong most, and the first entries become its spelling hints), then the terms."""
+    text = load_text(path)
+    entries = parse(text)
+    return person_entries(parse_people(text), entries) + entries
 
 
 def sermon_lead(passage: str = "", topic: str = "") -> str:
@@ -145,7 +238,7 @@ def whisper_prompt(entries: list[Entry], max_chars: int = 200, lead: str | None 
     prompt = lead or _PROMPT_LEAD
     seen = set()
     for e in entries:
-        if e.ko in seen:
+        if e.ko in seen or not e.asr:
             continue
         seen.add(e.ko)
         addition = e.ko + ", "

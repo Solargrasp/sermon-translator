@@ -136,7 +136,7 @@ header button.blank-on { background: var(--warn); border-color: var(--warn); col
 .gloss-dialog { width: min(1120px, 94vw); height: min(820px, 90vh); padding: 0; border: 1px solid var(--line); border-radius: 14px;
   background: var(--panel); color: var(--text); box-shadow: 0 30px 80px #000a; }
 .gloss-dialog::backdrop { background: #0009; }
-.gloss-frame { display: grid; grid-template-rows: auto 1fr auto; height: 100%; margin: 0; }
+.gloss-frame { display: grid; grid-template-rows: auto auto 1fr auto; height: 100%; margin: 0; }
 .gloss-head { display: flex; gap: 24px; justify-content: space-between; align-items: flex-end; padding: 18px 22px 14px; border-bottom: 1px solid var(--line); }
 .gloss-head h2 { margin: 0 0 4px; font-size: 19px; }
 .gloss-head p { margin: 0; font-size: 13px; color: var(--muted); max-width: 640px; line-height: 1.45; }
@@ -233,3 +233,11 @@ input[type=range] { width: 100%; accent-color: var(--warn); }
 .slider-row { margin-top: 8px; }
 .slider-row label { font-size: 13px; }
 .slider-row input[type=range] { width: 100%; }
+
+/* ---- glossary: Terms / People tabs ---- */
+.gloss-tabs { display: flex; gap: 4px; padding: 10px 22px 0; border-bottom: 1px solid var(--line); }
+.gloss-tabs button { border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; background: none;
+  padding: 7px 16px; color: var(--muted); margin-bottom: -1px; }
+.gloss-tabs button[aria-selected=true] { background: var(--panel); border-color: var(--line); color: var(--text, #eef1f6); font-weight: 600; }
+.people-hint { margin: 12px 0 6px; font-size: 13px; }
+.people-table td.c-shown { color: var(--muted); font-size: 13px; padding-top: 12px; }
